@@ -25,6 +25,20 @@
 
 ![faithful排版示意](ppt-prestep/assets/faithful-examples.jpg)
 
+## 把一条讲解要求写成程序
+
+例如，用户要求“预告比较两个版本，就让读者看到每个版本与谁比、在哪里看到结果”。在FlashAttention例子里，用同一个函数分别检查密集和稀疏两条分支。稀疏分支的规则如下。
+
+~~~lisp
+(assert "稀疏分支的变体对照"
+  (展开到证据 "p15" "p16" "p18"
+    "密集和块稀疏注意力分别与相应基线计时"
+    "表11另在相同长度下对照密集版与块稀疏版"
+    "块稀疏FlashAttention为0.89毫秒"))
+~~~
+
+函数检查前两页相邻，三段引文分别出现在预告页、对照设计页和结果页。删掉表11的稀疏读数，这条有名字的断言会失败。作者根据论文决定这组对照能回答什么；同一个函数可以换用其他论文的页码和引文。[函数源码](ppt-prestep/examples/bridge-obligations.pptl)
+
 ## 运行一个例子
 
 在克隆的仓库根目录执行。下例使用一致性哈希论文的完整20页底稿，直接生成逐页提示、讲稿、规则和屏显回执。输出目录使用尚未存在的路径。
@@ -40,7 +54,7 @@ python -B handoff/pptlogic.pyz check handoff/talk.pptlogic --screen handoff/scre
 python -B ppt-prestep/scripts/verify_run.py examples/jump-hash/talk.json --pptx talk.pptx --docx speech.docx --receipt delivery.json
 ~~~
 
-另一个完整例子使用[FlashAttention](examples/flash-attention/talk.json)。库中另有素性判定算法的四页节选，可用于快速修改和试跑一条规则。
+其他完整例子包括[FlashAttention](examples/flash-attention/talk.json)和[用于图像缩放的缝裁剪](examples/seam-carving/talk.json)。库中另有素性判定算法的四页节选，可用于快速修改和试跑一条规则。
 
 `verify_run.py`的成品回执把真实放映页、备注和DOCX逐页对齐，列出规则失败的页面、引文和原因。具体的数值矛盾可使验收失败，含义不唯一的比较进入复读清单。论文结论是否得到原图支持、陌生读者能否接上翻页，需要分别回到论文和独立读者处检验。
 

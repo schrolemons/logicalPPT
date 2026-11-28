@@ -62,10 +62,21 @@ def align(screen, receipt, review, fingerprint):
     require(set(aligned) == set(pairs), "读者评分未覆盖全部相邻页")
     issues = [aligned[p] for p in pairs if aligned[p]["lowest_reader_score"] < 2]
     silent = [r for r in issues if r["machine_transition"] and not r["machine_observations"]]
+    page_findings = review.get("page_findings", [])
+    require(isinstance(page_findings,list),"page_findings必须为数组")
+    for finding in page_findings:
+        require(isinstance(finding,dict) and finding.get("page") in pages and
+                finding.get("status") in ("open","resolved") and string(finding.get("why")) and
+                present(pages[finding["page"]],finding.get("quote")),
+                "页内问题须有有效页ID、该页引文、理由及open或resolved状态")
+    open_findings = [finding for finding in page_findings if finding["status"] == "open"]
     return {"screen_sha256": fingerprint, "machine_status": receipt["status"], "pairs": len(pairs),
             "reader_attention": issues, "passed_transition_without_warning": silent,
+            "page_findings": page_findings, "open_page_findings": open_findings,
+            "page_findings_assessed": "page_findings" in review,
+            "other_reader_notes": {k:review[k] for k in ("issues","rechecks","key_gaps","evidence_limit") if k in review},
             "scores": [aligned[p] for p in pairs],
-            "status": "needs_reader_review" if issues else "reader_clear"}
+            "status": "needs_reader_review" if issues or open_findings else "reader_clear"}
 
 
 def main():
@@ -84,7 +95,8 @@ def main():
     except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
         print(f"INPUT: {exc}",file=sys.stderr)
         return 2
-    print(f"{result['status']} | pairs={result['pairs']} | silent={len(result['passed_transition_without_warning'])}")
+    print(f"{result['status']} | pairs={result['pairs']} | silent={len(result['passed_transition_without_warning'])}"
+          f" | open_page_findings={len(result['open_page_findings'])}")
     return 0 if result["status"] == "reader_clear" else 1
 
 

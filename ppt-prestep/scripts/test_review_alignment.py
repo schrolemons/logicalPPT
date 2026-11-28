@@ -34,6 +34,15 @@ class AlignmentTests(TestCase):
                                               "screen_sha256":"fp"},"fp")
         self.assertEqual(result["reader_attention"][0]["lowest_reader_score"],1)
 
+    def test_open_intrapage_issue_survives_perfect_transitions(self):
+        reader={"scores":[{**self.row,"score":2}],"screen_sha256":"fp",
+                "page_findings":[{"page":"x","quote":"单次访存量","why":"分母有歧义","status":"open"}]}
+        result=align(self.screen,self.receipt,reader,"fp")
+        self.assertEqual(result["status"],"needs_reader_review")
+        self.assertEqual(result["reader_attention"],[])
+        reader["page_findings"][0]["quote"]="不在屏幕上的数量"
+        with self.assertRaises(InputError):align(self.screen,self.receipt,reader,"fp")
+
 
 if __name__=="__main__":
     main()

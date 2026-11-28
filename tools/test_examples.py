@@ -22,7 +22,11 @@ class PublishedCases(unittest.TestCase):
             "flash-attention": [
                 ("p16","比较标准实现与FlashAttention的运算量","密集分支的同任务对照"),
                 ("p18","块稀疏FlashAttention为0.89毫秒","稀疏分支的变体对照"),
-                ("p14","反向的同阶结论由附录C定理5另证","前反向的证据分别定位")]}
+                ("p14","反向的同阶结论由附录C定理5另证","前反向的证据分别定位")],
+            "seam-carving": [
+                ("p15","若各像素能量固定","能量均值推断的前提"),
+                ("p16","论文未给全局法横坐标的换算细节","不规则结果的比较坐标"),
+                ("p17","每步增加上一步宽度的50%","分步扩展的分母")]}
         for name, mutations in cases.items():
             plan = read(ROOT/"examples"/name/"talk.json")
             program = compile_program(plan)
