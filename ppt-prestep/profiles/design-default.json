@@ -1,0 +1,8 @@
+{
+  "navigation.overview": {"value":true,"purpose":"总目录交代各章的问题。"},
+  "navigation.agendas": {"value":true,"purpose":"分目录把章节条目连到实际展开页。"},
+  "navigation.subtitles": {"value":true,"purpose":"正文可见章节或小节定位。"},
+  "presentation.style": {"value":"faithful","purpose":"将内容交给指定的制作层。"},
+  "talk.seconds": {"value":900,"purpose":"为正常组会预留约15分钟。"},
+  "argument.four_frames": {"template":"four_frames","purpose":"整场讲解回答四个核心阅读问题。"}
+}

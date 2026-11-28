@@ -1,0 +1,25 @@
+{
+  "name": "pptlogic-rules",
+  "displayName": "PPTLogic规则编辑器",
+  "publisher": "pptlogic-local",
+  "version": "1.0.0",
+  "description": "离线检查.pptl规则，提供函数补全、签名、悬停和定义跳转。",
+  "engines": { "vscode": "^1.74.0" },
+  "categories": ["Programming Languages", "Linters"],
+  "main": "./extension.js",
+  "activationEvents": ["onLanguage:pptlogic-rules"],
+  "capabilities": { "untrustedWorkspaces": { "supported": false } },
+  "contributes": {
+    "languages": [{
+      "id": "pptlogic-rules",
+      "aliases": ["PPTLogic Rules", "PPTLogic规则"],
+      "extensions": [".pptl"],
+      "configuration": "./language-configuration.json"
+    }],
+    "grammars": [{
+      "language": "pptlogic-rules",
+      "scopeName": "source.pptlogic-rules",
+      "path": "./syntaxes/pptlogic.tmLanguage.json"
+    }]
+  }
+}

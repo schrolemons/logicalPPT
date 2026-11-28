@@ -1,0 +1,4 @@
+interface:
+  display_name: "论文精读组会 · PPT Prestep"
+  short_description: "从一篇论文直接生成有完整论证和实验对照的组会演示文稿与逐页口播稿"
+  default_prompt: "请用$ppt-prestep把这篇论文做成约15分钟的中文课题组精读PPT，并附逐页口播稿。"

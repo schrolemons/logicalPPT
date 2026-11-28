@@ -1,0 +1,2291 @@
+{
+  "paper": "A Fast, Minimal Memory, Consistent Hash Algorithm",
+  "source": "John Lamping、Eric Veach（Google），随本次试作提供的12页PDF；所有页码按PDF原页码。",
+  "budget": 900,
+  "answers": {
+    "Q1": {
+      "领域问题": "存储系统改变分片数量后，客户端怎样定位键，使各分片容量均衡并尽可能少搬迁？",
+      "本文问题": "若所有客户端共同看到从0开始的连续桶号，能否只凭一个64位键和桶数，直接算出满足均衡和单调性的桶号？",
+      "重要性": "10个均衡分片扩为12个时，新分片合计只需整个键空间的1/6。客户端各自保存大规模路由点表会消耗内存，远程询问路由又增加网络跳数。"
+    },
+    "Q2": {
+      "实现": "取模将键的哈希值除以桶数取余。Karger环把键顺时针送到最近标记点的所属桶。Rendezvous对键与所有候选桶分别打分取最大值。",
+      "效果": "取模定位简单。环和Rendezvous都可接纳任意桶标识或移除任意桶；环增加每桶点数后均匀性改善。",
+      "局限": "改变取模除数会在旧桶之间搬迁。Karger点表大小随桶数及每桶点数增长。原始Rendezvous查询线性遍历候选桶，树形变体缩小重平衡范围。",
+      "改进": "将对象限定为连续的存储分片，逐次添加的新桶有确定的编号，从而可直接计算一个键何时迁入新桶。"
+    },
+    "Q3": {
+      "广泛思路": "均衡决定新增一桶时应接收的份额，单调性决定迁移终点只能是新桶。沿键固定的伪随机序列只访问发生迁移的落点。",
+      "技术挑战": "跳过逐次加桶的判定，仍要为每个候选新桶给出正确的迁移概率。同一键与桶数须使每个客户端得到相同结果。",
+      "方法总览": "设上次落点为b。由连乘消去得到下一跳j的尾概率P(j≥i)=(b+1)/i，反求j=⌊(b+1)/r⌋。重复直到j越界并返回b。",
+      "关键模块": "64位键初始化线性同余生成器。循环保存最近合法跳点和一个候选跳点，无需保存环上的点表。时间取决于跳点数量，期望循环数等于调和和。"
+    },
+    "Q4": {
+      "评估条件": "区分键空间均匀性、各旧桶的迁移份额、点表内存、建表耗时和单次查询。计时在64位GNU C++、Xeon E5-1650、32GB内存下进行，输入为伪随机整数键，扣除循环开销；缓存竞争由附加访存模拟。",
+      "基线实现": "Karger A以平衡树存64位哈希到32位桶号，48字节/点；Karger B保存排序点向量，截成32位哈希并做二分查找，8字节/点。向量改桶数时需要重建。原文没有实测Rendezvous。",
+      "证据": "图2每桶1000点的环与Jump的份额σ/μ分别为0.0315723和0.00000000764。图3中1000桶时A/B各用46MB和7.6MB。图4、6固定1024桶与环每桶1000点，无竞争Jump/A/B为65/658/194纳秒，有竞争为67/1075/341纳秒。第12页在1024桶时A/B建表各需0.61秒和0.093秒。"
+    }
+  },
+  "claims": {
+    "migration": {
+      "issue": "mapping",
+      "question": "Q3",
+      "statement": "让向新桶迁移的概率配合新增容量。",
+      "method_page": "p10",
+      "method_anchor": "从n增至n+1，只让1/(n+1)的键转到新桶n，其余键保留原桶。"
+    },
+    "skip": {
+      "issue": "efficiency",
+      "question": "Q3",
+      "statement": "跳过不变的桶数，保持迁移分布并降低期望计算次数。",
+      "method_page": "p10",
+      "method_anchor": "以键为种子反复产生可复现的随机数，直接生成下一跳点j；j达到桶数时返回上一个落点b。"
+    },
+    "table": {
+      "issue": "efficiency",
+      "question": "Q3",
+      "statement": "直接计算不用构建和常驻桶点表。",
+      "method_page": "p13",
+      "method_anchor": "桶号查询只保存当前状态与两个跳点，不需持久点表。"
+    },
+    "time": {
+      "issue": "efficiency",
+      "question": "Q3",
+      "statement": "少量跳点在论文所测平台上带来较短的单次映射耗时。",
+      "method_page": "p14",
+      "method_anchor": "访问的跳点很少且无需保存点表。能否转化为更短的单次映射耗时，还需同平台计时。"
+    }
+  },
+  "issues": {
+    "mapping": "怎样同时保住均衡与扩容时的单调性？",
+    "efficiency": "客户端怎样降低查询和维护映射的开销？"
+  },
+  "evidence": [
+    {
+      "claim": "skip",
+      "page": "p12",
+      "motivated_on": "p10",
+      "reason_anchor": "难点是跳过中间桶后仍要保留逐桶判定的概率规律；检验对象是下一跳点的分布。",
+      "why": "跳过不迁移的步骤仍须保持下一跳分布。",
+      "criterion": "下一跳点的尾概率",
+      "conditions": "固定b，i>b；逐次加一桶，迁移概率1/(n+1)。",
+      "result": "从m个桶保留到n个桶的概率为m/(m+1)×…×(n−1)/n=m/n。因此P(j≥i)=(b+1)/i。",
+      "source": "Explanation of the algorithm，第4–5页，下一跳的尾概率及取整公式",
+      "limit": "理论随机模型；实现使用有限精度伪随机数。"
+    },
+    {
+      "claim": "skip",
+      "page": "p12",
+      "motivated_on": "p10",
+      "reason_anchor": "难点是跳过中间桶后仍要保留逐桶判定的概率规律；检验对象是下一跳点的分布。",
+      "why": "验证一次采样得到所需分布。",
+      "criterion": "均匀变量阈值事件",
+      "conditions": "r在(0,1)均匀，j为向下取整。",
+      "result": "取均匀数r∈(0,1)，令j=⌊(b+1)/r⌋。因为j≥i等价于r≤(b+1)/i，两者给出相同的尾概率。",
+      "source": "Explanation of the algorithm，第4–5页，下一跳的尾概率及取整公式",
+      "limit": "逐键的两种实现不必生成完全相同的样例轨迹。"
+    },
+    {
+      "claim": "skip",
+      "page": "p14",
+      "motivated_on": "p10",
+      "reason_anchor": "难点是跳过中间桶后仍要保留逐桶判定的概率规律；检验对象是下一跳点的分布。",
+      "why": "跳点的数量决定循环次数。",
+      "criterion": "期望循环数",
+      "conditions": "固定桶数、对键取期望；严格不等式适用于n>1。",
+      "result": "单次查询的期望循环数为1+Σᵢ₌₂ⁿ1/i，n>1时小于1+ln n；n=1时恰好循环一次。",
+      "source": "Performance Analysis，第6页；图1，第2页",
+      "limit": "不是每个键的最坏运行时间。"
+    },
+    {
+      "claim": "migration",
+      "page": "p16",
+      "motivated_on": "p15",
+      "reason_anchor": "先以键空间份额检验跳点的分配，再看点表内存与建表耗时，最后比较单次映射耗时。原文计时扣除了循环开销。",
+      "why": "衡量桶份额距均匀的波动。",
+      "criterion": "σ/μ越小越均匀",
+      "conditions": "图2Karger每桶1000点；对象为各桶键空间份额。",
+      "result": "图2｜每桶1000点的Karger为0.0315723，Jump为0.00000000764；指标σ/μ无量纲。",
+      "source": "Key Distribution，PDF第6–7页，图2及新增第1001个桶的算例",
+      "limit": "不直接衡量实际记录字节数或访问频率。"
+    },
+    {
+      "claim": "migration",
+      "page": "p16",
+      "motivated_on": "p05",
+      "reason_anchor": "单调性要求扩容时键只从旧桶转入新桶，禁止两个旧桶之间的迁移。",
+      "why": "说明扩容工作是否集中在小部分旧桶。",
+      "criterion": "每个旧桶交出的自身键空间份额及参与旧桶数",
+      "conditions": "原有1000桶；环例每桶10点。",
+      "result": "再看扩容来源：1000→1001桶时，Jump使每个旧桶各迁出约0.1%的自身键空间；每桶10点的Karger最多由10个旧桶供给。",
+      "source": "Key Distribution，PDF第6–7页，图2及新增第1001个桶的算例",
+      "limit": "独立的理论算例，和图2每桶1000点的对比条件不同。"
+    },
+    {
+      "claim": "table",
+      "page": "p17",
+      "motivated_on": "p15",
+      "reason_anchor": "先以键空间份额检验跳点的分配，再看点表内存与建表耗时，最后比较单次映射耗时。原文计时扣除了循环开销。",
+      "why": "各客户端需要常驻的映射数据可能很大。",
+      "criterion": "点表内存",
+      "conditions": "1000桶，每桶1000点。",
+      "result": "每桶1000点、1000个桶｜点表内存：Karger A为46MB；Karger B为7.6MB。",
+      "source": "Space Requirements与Initialization Time，图3见第8页，建表时间表见第12页",
+      "limit": "表里只有两种Karger实现，不代表整个客户端RSS。"
+    },
+    {
+      "claim": "table",
+      "page": "p17",
+      "motivated_on": "p15",
+      "reason_anchor": "先以键空间份额检验跳点的分配，再看点表内存与建表耗时，最后比较单次映射耗时。原文计时扣除了循环开销。",
+      "why": "从零创建点表同样消耗时间。",
+      "criterion": "建表耗时",
+      "conditions": "1024桶，每桶1000点；作者实现与测量平台。",
+      "result": "每桶1000点、1024个桶｜建表耗时：Karger A为0.61秒；Karger B为0.093秒。",
+      "source": "Space Requirements与Initialization Time，图3见第8页，建表时间表见第12页",
+      "limit": "点表构建不属于一次查桶耗时。"
+    },
+    {
+      "claim": "time",
+      "page": "p18",
+      "motivated_on": "p14",
+      "reason_anchor": "访问的跳点很少且无需保存点表。能否转化为更短的单次映射耗时，还需同平台计时。",
+      "why": "比较预置点表之后查一次桶的耗时。",
+      "criterion": "单次映射耗时",
+      "conditions": "无额外缓存竞争，1024个桶，Karger每桶1000点，扣除循环开销。",
+      "result": "单次映射耗时：Jump为65纳秒，Karger A为658纳秒，Karger B为194纳秒。",
+      "source": "Execution Time，PDF第8–9页，图4的1024桶行与图5",
+      "limit": "单台机器的微基准；图5为图4选列重绘。"
+    },
+    {
+      "claim": "time",
+      "page": "p19",
+      "motivated_on": "p18",
+      "reason_anchor": "单次映射耗时：Jump为65纳秒，Karger A为658纳秒，Karger B为194纳秒。",
+      "why": "同一组实现改变缓存竞争条件后，检验点表查找受访存影响的可能性。",
+      "criterion": "单次映射耗时",
+      "conditions": "模拟缓存竞争，其他条件如图4，额外1GB访存。",
+      "result": "图6｜单次映射耗时：Jump为67纳秒，Karger A为1075纳秒，Karger B为341纳秒。",
+      "source": "Execution Time，第10–11页，图6的1024桶行及图7；无竞争参照见图4",
+      "limit": "图7重绘图6；没有测量网络请求或线上业务。"
+    }
+  ],
+  "readings": [
+    {
+      "page": "p17",
+      "variant": "Karger A",
+      "label": "Karger A",
+      "value": 46,
+      "unit": "MB",
+      "condition": "每桶1000点、1000个桶，图3",
+      "source": "Space Requirements与Initialization Time，图3见第8页，建表时间表见第12页"
+    },
+    {
+      "page": "p17",
+      "variant": "Karger B",
+      "label": "Karger B",
+      "value": 7.6,
+      "unit": "MB",
+      "condition": "每桶1000点、1000个桶，图3",
+      "source": "Space Requirements与Initialization Time，图3见第8页，建表时间表见第12页"
+    },
+    {
+      "page": "p17",
+      "variant": "Karger A",
+      "label": "Karger A",
+      "value": 0.61,
+      "unit": "秒",
+      "condition": "每桶1000点、1024个桶，建表时间表",
+      "source": "Space Requirements与Initialization Time，图3见第8页，建表时间表见第12页"
+    },
+    {
+      "page": "p17",
+      "variant": "Karger B",
+      "label": "Karger B",
+      "value": 0.093,
+      "unit": "秒",
+      "condition": "每桶1000点、1024个桶，建表时间表",
+      "source": "Space Requirements与Initialization Time，图3见第8页，建表时间表见第12页"
+    },
+    {
+      "page": "p18",
+      "variant": "Jump",
+      "label": "Jump",
+      "value": 65,
+      "unit": "纳秒",
+      "condition": "1024桶，环每桶1000点，无缓存竞争，图4",
+      "source": "Execution Time，PDF第8–9页，图4的1024桶行与图5"
+    },
+    {
+      "page": "p18",
+      "variant": "Karger A",
+      "label": "Karger A",
+      "value": 658,
+      "unit": "纳秒",
+      "condition": "1024桶，环每桶1000点，无缓存竞争，图4",
+      "source": "Execution Time，PDF第8–9页，图4的1024桶行与图5"
+    },
+    {
+      "page": "p18",
+      "variant": "Karger B",
+      "label": "Karger B",
+      "value": 194,
+      "unit": "纳秒",
+      "condition": "1024桶，环每桶1000点，无缓存竞争，图4",
+      "source": "Execution Time，PDF第8–9页，图4的1024桶行与图5"
+    },
+    {
+      "page": "p19",
+      "variant": "Jump",
+      "label": "Jump",
+      "value": 67,
+      "unit": "纳秒",
+      "condition": "1024桶，环每桶1000点，模拟缓存竞争，图6",
+      "source": "Execution Time，第10–11页，图6的1024桶行及图7；无竞争参照见图4"
+    },
+    {
+      "page": "p19",
+      "variant": "Karger A",
+      "label": "Karger A",
+      "value": 1075,
+      "unit": "纳秒",
+      "condition": "1024桶，环每桶1000点，模拟缓存竞争，图6",
+      "source": "Execution Time，第10–11页，图6的1024桶行及图7；无竞争参照见图4"
+    },
+    {
+      "page": "p19",
+      "variant": "Karger B",
+      "label": "Karger B",
+      "value": 341,
+      "unit": "纳秒",
+      "condition": "1024桶，环每桶1000点，模拟缓存竞争，图6",
+      "source": "Execution Time，第10–11页，图6的1024桶行及图7；无竞争参照见图4"
+    }
+  ],
+  "terms": {
+    "key": {
+      "name": "键",
+      "layer": "任务",
+      "definition": "标识待查记录的标识符，函数使用其64位表示。",
+      "source": "引言，第1页的10→12分片例；余数计算为讲解示例",
+      "requires": [],
+      "aliases": []
+    },
+    "bucket": {
+      "name": "桶",
+      "layer": "任务",
+      "definition": "算法返回的逻辑分片，活动桶号从零开始。",
+      "source": "引言，第1页的10→12分片例；余数计算为讲解示例",
+      "requires": [],
+      "aliases": []
+    },
+    "mod": {
+      "name": "取模分片",
+      "layer": "路线",
+      "definition": "取键的哈希值除以桶数的余数作为桶号。",
+      "source": "引言，第1页的10→12分片例；余数计算为讲解示例",
+      "requires": [
+        "key",
+        "bucket"
+      ],
+      "aliases": []
+    },
+    "balance": {
+      "name": "均衡",
+      "layer": "基础",
+      "definition": "各桶所占键空间份额接近相等。",
+      "source": "Related work，第3页",
+      "requires": [
+        "bucket"
+      ],
+      "aliases": []
+    },
+    "mon": {
+      "name": "单调性",
+      "layer": "基础",
+      "definition": "扩容时一个键要么保留原桶，要么迁入新桶。",
+      "source": "Related work，第3页",
+      "requires": [
+        "bucket",
+        "key"
+      ],
+      "aliases": []
+    },
+    "ids": {
+      "name": "连续桶号",
+      "layer": "条件",
+      "definition": "有n个桶时活动逻辑编号从0到n−1，无空缺。",
+      "source": "Related work，第3页",
+      "requires": [
+        "bucket"
+      ],
+      "aliases": [
+        "编号0至n−1"
+      ]
+    },
+    "consistent": {
+      "name": "一致性哈希",
+      "layer": "路线",
+      "definition": "键空间在桶间分配，改变桶数时尽量保留原有映射。",
+      "source": "摘要、引言及Related work，PDF第1–3页",
+      "requires": [
+        "key",
+        "bucket"
+      ],
+      "aliases": []
+    },
+    "ring": {
+      "name": "Karger环",
+      "layer": "路线",
+      "definition": "沿圆环顺时针找到第一个标记点，将键交给该点所属的桶。",
+      "source": "Related work，第2–3页；Space Requirements，第7页",
+      "requires": [
+        "consistent"
+      ],
+      "aliases": []
+    },
+    "hrw": {
+      "name": "Rendezvous",
+      "layer": "路线",
+      "definition": "为键和每个候选桶组成的二元组打分，取得分最高的桶。",
+      "source": "Related work，第2–3页；Space Requirements，第7页",
+      "requires": [
+        "consistent"
+      ],
+      "aliases": []
+    },
+    "jump": {
+      "name": "跳点",
+      "layer": "机制",
+      "definition": "键首次转到一个新桶时该新桶的编号。",
+      "source": "Explanation of the algorithm与图1，PDF第2、3–5页",
+      "requires": [
+        "ids"
+      ],
+      "aliases": []
+    },
+    "tail": {
+      "name": "尾概率",
+      "layer": "机制",
+      "definition": "下一跳点至少达到整数i的概率。",
+      "source": "Explanation of the algorithm，第4–5页，下一跳的尾概率及取整公式",
+      "requires": [
+        "jump"
+      ],
+      "aliases": [
+        "P(j≥i)"
+      ]
+    },
+    "lcg": {
+      "name": "线性同余",
+      "layer": "机制",
+      "definition": "用固定乘数和增量在64位状态上迭代，给定种子可重现。",
+      "source": "图1及Explanation of the algorithm，PDF第2、5页；k₃路径见第4页",
+      "requires": [
+        "key"
+      ],
+      "aliases": []
+    },
+    "loops": {
+      "name": "期望循环数",
+      "layer": "证据",
+      "definition": "对键取平均时，为找到最后一个合法跳点所需的循环次数。",
+      "source": "Performance Analysis，第6页；图1，第2页",
+      "requires": [
+        "jump"
+      ],
+      "aliases": []
+    },
+    "disp": {
+      "name": "相对离散度",
+      "layer": "证据",
+      "definition": "各桶键空间份额的标准差除以其均值。",
+      "source": "Key Distribution，PDF第6–7页，图2及新增第1001个桶的算例",
+      "requires": [
+        "balance"
+      ],
+      "aliases": [
+        "σ/μ"
+      ]
+    },
+    "maptime": {
+      "name": "单次映射耗时",
+      "layer": "证据",
+      "definition": "一次由键和桶数求出桶号的计算耗时，原文基准扣除循环开销。",
+      "source": "Performance Analysis，第6页；图1，第2页",
+      "requires": [
+        "key",
+        "bucket"
+      ],
+      "aliases": []
+    },
+    "storage": {
+      "name": "点表内存",
+      "layer": "证据",
+      "definition": "客户端存放哈希环各点及其所属桶的常驻内存。",
+      "source": "Performance Measurements，PDF第6–12页，图2–7及末页建表表格",
+      "requires": [
+        "ring"
+      ],
+      "aliases": []
+    }
+  },
+  "pages": [
+    {
+      "id": "p01",
+      "title": "连续桶号上的跳跃一致性哈希",
+      "relation": "推进",
+      "source": "摘要、引言，PDF第1–2页",
+      "questions": [
+        "Q1"
+      ],
+      "seconds": 15,
+      "blocks": [
+        {
+          "anchor": "A Fast, Minimal Memory, Consistent Hash Algorithm",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "John Lamping、Eric Veach｜Google",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "存储扩容的约束决定一个键该怎样找到新位置。",
+          "defines": [],
+          "uses": []
+        }
+      ],
+      "claim": "存储扩容的约束决定一个键该怎样找到新位置。",
+      "script": "今天读的是Lamping和Veach的一篇算法短文。问题很具体，一个键原来存在某个分片，增加分片后，客户端还能不能很快算出该去哪里找它？"
+    },
+    {
+      "id": "p02",
+      "title": "从存储扩容到算法验证",
+      "relation": "分层",
+      "source": "引言至Performance Measurements，PDF第1–12页",
+      "questions": [
+        "Q1"
+      ],
+      "seconds": 23,
+      "blocks": [
+        {
+          "anchor": "存储扩容的约束｜从一次扩容看哪些数据必须搬走。",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "跳跃算法的推导与验证｜从一次搬迁的概率，走到一次查询的成本。",
+          "defines": [],
+          "uses": []
+        }
+      ],
+      "claim": "存储扩容的约束｜从一次扩容看哪些数据必须搬走。",
+      "script": "报告分两部分。先算一次扩容最少要搬多少数据，借此说清分配算法的目标。然后沿原文推一遍跳跃公式，再看作者怎样分别检验均匀程度、内存和耗时。",
+      "incoming": {
+        "from": "p01",
+        "type": "分层",
+        "reason": "从封面上的存储扩容问题定位第一部分。"
+      }
+    },
+    {
+      "id": "p03",
+      "title": "存储扩容的约束",
+      "relation": "并列",
+      "source": "引言、Related work，PDF第1–3页",
+      "questions": [
+        "Q1"
+      ],
+      "seconds": 12,
+      "blocks": [
+        {
+          "anchor": "取模分片｜换除数为什么会改写旧位置？",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "均衡与单调性｜怎样判断一次迁移是否有必要？",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "连续桶号｜哪些系统可以只用一个数描述所有分片？",
+          "defines": [],
+          "uses": []
+        }
+      ],
+      "claim": "取模分片｜换除数为什么会改写旧位置？",
+      "script": "第一部分先看取模分片，再定义均衡和单调性。最后看存储系统怎样给分片编号。后面的跳跃公式正是利用了编号这条约束。",
+      "incoming": {
+        "from": "p02",
+        "type": "分层",
+        "reason": "总览选择第一部分，分目录列出三个前提。"
+      }
+    },
+    {
+      "id": "p04",
+      "title": "扩到十二个桶要搬多少",
+      "relation": "对比",
+      "source": "引言，第1页的10→12分片例；余数计算为讲解示例",
+      "questions": [
+        "Q1"
+      ],
+      "seconds": 59,
+      "blocks": [
+        {
+          "anchor": "取模分片",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "一个键标识一条记录；一个桶对应一个逻辑分片。设键的哈希值为h，旧桶号是h mod 10。",
+          "defines": [
+            "key",
+            "bucket"
+          ],
+          "uses": []
+        },
+        {
+          "anchor": "取模分片示例（讲者自拟）：h=25时，10个桶分到5号，12个桶分到1号；两个旧桶之间发生迁移。",
+          "defines": [
+            "mod"
+          ],
+          "uses": [
+            "key",
+            "bucket"
+          ]
+        },
+        {
+          "anchor": "若按键空间均分，两个新桶合计只需2/12=1/6；旧桶之间的迁移没有填补新容量。",
+          "defines": [],
+          "uses": [
+            "bucket"
+          ]
+        }
+      ],
+      "claim": "讲解示例：h=25时，10个桶分到5号，12个桶分到1号；两个旧桶之间发生迁移。",
+      "script": "假设数据按键值对保存。客户端先把键算成一个整数，再取它除以桶数的余数。举一个数值例子，二十五除以十余五，除以十二却余一。五号桶和一号桶在扩容前都已经存在，这次移动并没有给新增的桶提供数据。回到论文的例子，十二个桶均分整个键空间，新增的两个桶合计应得六分之一。如果能让原来十个桶只把这部分交给新桶，其他键就可以一直留在原处。这里按键空间份额计算，单条记录的字节数还没有进入模型。",
+      "component_edges": [
+        {
+          "from": 1,
+          "to": 2,
+          "type": "推进",
+          "reason": "用同一个数计算两次余数。"
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "type": "对比",
+          "reason": "对照旧桶互搬和新桶所需的份额。"
+        }
+      ],
+      "incoming": {
+        "from": "p03",
+        "type": "分层",
+        "reason": "先看取模扩容怎样造成旧桶互搬。"
+      }
+    },
+    {
+      "id": "p05",
+      "title": "均衡与单调性约束迁移",
+      "relation": "并列",
+      "source": "Related work，第3页",
+      "questions": [
+        "Q1"
+      ],
+      "seconds": 52,
+      "blocks": [
+        {
+          "anchor": "均衡与单调性",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "均衡要求各桶得到近似相同的键空间份额，防止迁移结束后新桶仍然空闲。",
+          "defines": [
+            "balance"
+          ],
+          "uses": [
+            "bucket"
+          ]
+        },
+        {
+          "anchor": "单调性要求扩容时键只从旧桶转入新桶，禁止两个旧桶之间的迁移。",
+          "defines": [
+            "mon"
+          ],
+          "uses": [
+            "key",
+            "bucket"
+          ]
+        },
+        {
+          "anchor": "对同一个键比较扩容前后的桶号，就能判断这次移动是否符合单调性。均衡与单调性约束键的迁移方向，允许哪些桶加入或退出，还取决于系统设定。",
+          "defines": [],
+          "uses": [
+            "mon"
+          ]
+        }
+      ],
+      "claim": "单调性要求扩容时键只从旧桶转入新桶，禁止两个旧桶之间的迁移。",
+      "script": "这两条性质分别约束不同的事情。均衡看扩容结束时整张分配图，各个桶应当获得相近的份额。单调性看同一个键在扩容前后的两个位置。如果键改了地址，它只能去新出现的桶。用上一页的例子来判断，最终各桶即使恰好一样大，五号搬到一号这一步仍然违反单调性。反过来，如果人人都留在原处，虽然没有旧桶互搬，新桶却始终为空，因此还需要均衡这一条。这两个性质约束怎样搬键，哪些桶可以进出则要看系统的额外设定。",
+      "component_edges": [
+        {
+          "from": 1,
+          "to": 3,
+          "type": "分层",
+          "reason": "从全局分配落到单键比较。"
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "type": "推进",
+          "reason": "将单调性应用于单键。"
+        }
+      ],
+      "incoming": {
+        "from": "p04",
+        "type": "推进",
+        "reason": "从无助于填补新容量的迁移，提出旧桶间禁止迁移的条件。"
+      }
+    },
+    {
+      "id": "p06",
+      "title": "物理机器与逻辑桶分开",
+      "relation": "对比",
+      "source": "Related work，第3页",
+      "questions": [
+        "Q1"
+      ],
+      "seconds": 49,
+      "blocks": [
+        {
+          "anchor": "连续桶号",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "本文另加一项存储设定：用逻辑桶号追踪同一份数据；某台机器故障时，可由副本或接替机器继续提供该分片。",
+          "defines": [],
+          "uses": [
+            "bucket"
+          ]
+        },
+        {
+          "anchor": "容量变化才改变逻辑桶集合：有n个桶时，所有客户端共同看到编号0至n−1。",
+          "defines": [
+            "ids"
+          ],
+          "uses": []
+        },
+        {
+          "anchor": "连续桶号允许在末尾添桶、从末尾减桶；任意中间桶退出会留下编号空洞。因此桶数n已经确定全部候选桶，给定键落到哪一桶仍需要映射规则。",
+          "defines": [],
+          "uses": [
+            "ids"
+          ]
+        }
+      ],
+      "claim": "容量变化才改变逻辑桶集合：有n个桶时，所有客户端共同看到编号0至n−1。",
+      "script": "为什么编号可以连续？存储系统中一台机器离线，通常仍然需要保住它负责的那份数据。论文讨论了用副本、恢复替代机器或暂时降低可用性来处理这种情况。机器替换与改变分片数量是两件事。作者只在调整容量时改变逻辑桶数。于是只要告诉客户端当前有多少个桶，就能确定全部合法桶号。这对任意缓存节点随时上下线的系统则是实质性的限制。桶数给出了候选桶的完整名单。把这个键分给名单中的哪一桶，是后面算法要做的事。",
+      "component_edges": [
+        {
+          "from": 1,
+          "to": 2,
+          "type": "推进",
+          "reason": "机器更换可保留原逻辑标识。"
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "type": "推进",
+          "reason": "从合法编号集合得到增减条件。"
+        }
+      ],
+      "incoming": {
+        "from": "p05",
+        "type": "推进",
+        "reason": "单调性按桶号识别旧位置，需要解释为什么机器更换还能保住桶号。"
+      }
+    },
+    {
+      "id": "p07",
+      "title": "跳跃算法的推导与验证",
+      "relation": "分层",
+      "source": "引言至Performance Measurements，PDF第1–12页",
+      "questions": [
+        "Q1"
+      ],
+      "seconds": 14,
+      "blocks": [
+        {
+          "anchor": "问题及其重要性｜连续桶号给客户端省去了什么输入？",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "已有工作的缺陷｜保留任意桶编号有什么代价？",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "思路与技术挑战｜怎样跳过桶号保持不变的步骤？",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "对比基线与实验结果｜分配更均匀、查询更快，各由什么支持？",
+          "defines": [],
+          "uses": []
+        }
+      ],
+      "claim": "问题及其重要性｜连续桶号给客户端省去了什么输入？",
+      "script": "第二部分按四个问题读原文。从连续桶号这个前提出发，先确定函数该交出什么，再看现有方法，随后推公式，最后用原文各组实验核对。",
+      "incoming": {
+        "from": "p06",
+        "type": "推进",
+        "reason": "将已说明的连续编号约束带入论文的核心问题。"
+      }
+    },
+    {
+      "id": "p08",
+      "title": "一个键能否只凭桶数定位",
+      "relation": "推进",
+      "source": "摘要、引言及Related work，PDF第1–3页",
+      "questions": [
+        "Q1"
+      ],
+      "seconds": 46,
+      "blocks": [
+        {
+          "anchor": "问题及其重要性",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "给定一个64位键k和正整数桶数n，怎样直接返回0至n−1中的一个桶号，同时保证均衡与单调性？",
+          "defines": [],
+          "uses": [
+            "key",
+            "bucket",
+            "balance",
+            "mon"
+          ]
+        },
+        {
+          "anchor": "一致性哈希把键映射到桶，并在容量变化时尽量保留原映射。",
+          "defines": [
+            "consistent"
+          ],
+          "uses": []
+        },
+        {
+          "anchor": "每个客户端都要算桶号；若查询依赖一张大表，要么本地保留副本，要么额外请求路由。",
+          "defines": [],
+          "uses": []
+        }
+      ],
+      "claim": "一致性哈希把键映射到桶，并在容量变化时尽量保留原映射。",
+      "script": "现在把系统要求收紧成函数接口。输入是一把六十四位的键和当前的桶数，输出只有一个整数。对同一组输入，每个客户端必须算出同一个桶号。桶数增加后，又要同时满足刚才说的均衡和单调性。作者希望把这个过程做得足够轻，使客户端可以直接计算。论文后来量化了表要占多少内存，也测了查一次表要花多久。",
+      "component_edges": [
+        {
+          "from": 1,
+          "to": 2,
+          "type": "分层",
+          "reason": "由问题归纳方法家族。"
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "type": "推进",
+          "reason": "指出客户端的代价。"
+        }
+      ],
+      "incoming": {
+        "from": "p07",
+        "type": "分层",
+        "reason": "先用函数接口给出核心问题。"
+      }
+    },
+    {
+      "id": "p09",
+      "title": "已有方法如何选择一个桶",
+      "relation": "对比",
+      "source": "Related work，第2–3页；Space Requirements，第7页",
+      "questions": [
+        "Q2"
+      ],
+      "seconds": 72,
+      "blocks": [
+        {
+          "anchor": "已有工作的缺陷",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "同一项一致性哈希查询，Karger环先把键放上圆环，顺时针取第一个标记点所属的桶。每桶多放点改善均衡，但点表随桶数和点数增长。",
+          "defines": [
+            "ring"
+          ],
+          "uses": [
+            "consistent"
+          ]
+        },
+        {
+          "anchor": "Rendezvous给每个候选桶计算h(k,桶)，得分最高者获选。原版遍历全部桶；树形变体只在底层节点间重平衡。",
+          "defines": [
+            "hrw"
+          ],
+          "uses": []
+        },
+        {
+          "anchor": "两条路线都能支持任意桶编号。本文只服务连续桶号，因此可以改为计算键何时转到新增的桶。",
+          "defines": [],
+          "uses": [
+            "ids"
+          ]
+        }
+      ],
+      "claim": "Rendezvous给每个候选桶计算h(k,桶)，得分最高者获选。原版遍历全部桶；树形变体只在底层节点间重平衡。",
+      "script": "在同一个查找请求上比较两条旧路线。哈希环给每个桶挑出一些随机点，让键沿圆环顺时针走，碰到的第一个点决定归属。点多以后，不同桶分到的总弧长通常更接近，但客户端要记住更多点。另一条路线给每个桶打分，谁最高谁接收这个键。原版必须打完所有分；树形改法缩短查询，又限制了哪些节点会参与重新均衡。这两类方法有共同的长处，即可任意给桶命名并移除某个桶。本文放弃这项灵活性，换来另一种算法结构。",
+      "component_edges": [
+        {
+          "from": 1,
+          "to": 2,
+          "type": "对比",
+          "reason": "在相同请求下比较两条查桶路线。"
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "type": "推进",
+          "reason": "归纳两条路线都支持的编号能力。"
+        }
+      ],
+      "incoming": {
+        "from": "p08",
+        "type": "推进",
+        "reason": "用同一个查桶请求看旧方法如何实现一致性哈希。"
+      }
+    },
+    {
+      "id": "p10",
+      "title": "从逐桶判定到只算跳点",
+      "relation": "推进",
+      "source": "Explanation of the algorithm与图1，PDF第2、3–5页",
+      "questions": [
+        "Q3"
+      ],
+      "seconds": 57,
+      "blocks": [
+        {
+          "anchor": "思路与技术挑战",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "连续桶号把扩容拆成逐次加一个桶。记ch(k,n)为键k在n个桶时的桶号。",
+          "defines": [],
+          "uses": [
+            "ids"
+          ]
+        },
+        {
+          "anchor": "从n增至n+1，只让1/(n+1)的键转到新桶n，其余键保留原桶。",
+          "defines": [],
+          "uses": [
+            "balance",
+            "mon"
+          ]
+        },
+        {
+          "anchor": "以键为种子反复产生可复现的随机数，直接生成下一跳点j；j达到桶数时返回上一个落点b。",
+          "defines": [
+            "jump"
+          ],
+          "uses": []
+        },
+        {
+          "anchor": "难点是跳过中间桶后仍要保留逐桶判定的概率规律；检验对象是下一跳点的分布。",
+          "defines": [],
+          "uses": [
+            "jump"
+          ]
+        }
+      ],
+      "claim": "从n增至n+1，只让1/(n+1)的键转到新桶n，其余键保留原桶。",
+      "script": "方法可以拆成两步。第一步，想象桶从一个开始逐个增加。原先每个桶都分到公平的份额，所以多加一个桶，就要给新桶留下总量的n加一分之一。第二步，对一个固定的键，大多数加桶步骤并没有改变它的位置，作者要把长串不变的步骤跳过去。跳到哪里取决于键产生的伪随机数。同一个键每次重算时都会走过同样的跳点。下面先看逐桶判定长什么样，再推导怎样一次得到下一个跳点。",
+      "component_edges": [
+        {
+          "from": 1,
+          "to": 2,
+          "type": "推进",
+          "reason": "连续编号将一次扩容写成一桶增量。"
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "type": "推进",
+          "reason": "把搬迁概率落实成可重复的跳点。"
+        },
+        {
+          "from": 3,
+          "to": 4,
+          "type": "推进",
+          "reason": "说明直接采样必须保留的条件。"
+        }
+      ],
+      "incoming": {
+        "from": "p09",
+        "type": "推进",
+        "reason": "从支持任意编号的两种方法切换到本文利用的连续编号。"
+      }
+    },
+    {
+      "id": "p11",
+      "title": "沿一个键的轨迹寻找跳点",
+      "relation": "推进",
+      "source": "Explanation of the algorithm，第3–4页；第4页示例表第3行",
+      "questions": [
+        "Q3"
+      ],
+      "seconds": 72,
+      "blocks": [
+        {
+          "anchor": "思路与技术挑战",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "逐桶判定每次增加一个桶，用以k为种子的伪随机数决定是否跳转到新桶，概率为1/(n+1)。",
+          "defines": [],
+          "uses": [
+            "key",
+            "bucket"
+          ]
+        },
+        {
+          "anchor": "原文的键k₃：桶数从1到11，桶号依次为0、1、1、1、1、5、5、7、7、7、10。",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "写b表示上次落点，j表示下一跳点。k₃落在b=1之后，直到桶数增至6才跳到j=5。这个例子只说明如何辨认b和j。随后推导下一跳点的分布，检验跳过中间步骤能否保留原来的迁移概率。",
+          "defines": [],
+          "uses": [
+            "jump"
+          ]
+        }
+      ],
+      "claim": "原文的键k₃：桶数从1到11，桶号依次为0、1、1、1、1、5、5、7、7、7、10。",
+      "script": "读原文这行表时要分清横轴和读数。横轴是当前有几个桶，表格里才是键落在哪个编号上。一个桶时只能选零。两个桶时，这个键到了编号一；再增加三个桶，它一直留在一。等第六个桶加入，编号五出现，键才搬到五号。因此对这段轨迹而言，上次落点是一，下一跳点是五。线性算法会问遍中间每一步。如果直接算出五，结果需要与逐桶判定有同样的分布；两种实现无须对同一个随机种子逐键产生同一张表。",
+      "component_edges": [
+        {
+          "from": 1,
+          "to": 2,
+          "type": "推进",
+          "reason": "用一个键展示逐次判定的输出。"
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "type": "推进",
+          "reason": "由具体轨迹识别前后两个跳点。"
+        }
+      ],
+      "handoffs": [
+        {
+          "from": "p10",
+          "term": "jump"
+        }
+      ],
+      "incoming": {
+        "from": "p10",
+        "type": "推进",
+        "reason": "先观察被跳过的逐桶过程，再推直接跳跃公式。"
+      }
+    },
+    {
+      "id": "p12",
+      "title": "为什么能直接抽取下一跳",
+      "relation": "推进",
+      "source": "Explanation of the algorithm，第4–5页，下一跳的尾概率及取整公式",
+      "questions": [
+        "Q3",
+        "Q4"
+      ],
+      "seconds": 80,
+      "blocks": [
+        {
+          "anchor": "思路与技术挑战",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "给定上次落点b，对整数i>b，下一跳点j≥i表示到了i个桶时键仍未离开b。两种算法若给出相同的尾概率，就有相同的下一跳点分布。",
+          "defines": [],
+          "uses": [
+            "jump"
+          ]
+        },
+        {
+          "anchor": "从m个桶保留到n个桶的概率为m/(m+1)×…×(n−1)/n=m/n。因此P(j≥i)=(b+1)/i。",
+          "defines": [
+            "tail"
+          ],
+          "uses": []
+        },
+        {
+          "anchor": "取均匀数r∈(0,1)，令j=⌊(b+1)/r⌋。因为j≥i等价于r≤(b+1)/i，两者给出相同的尾概率。",
+          "defines": [],
+          "uses": [
+            "tail"
+          ]
+        },
+        {
+          "anchor": "讲解示例：b=1且r=0.36时得到j=5；这说明公式可以一步给出合法的下一跳点。",
+          "defines": [],
+          "uses": [
+            "jump"
+          ]
+        }
+      ],
+      "claim": "从m个桶保留到n个桶的概率为m/(m+1)×…×(n−1)/n=m/n。因此P(j≥i)=(b+1)/i。",
+      "script": "目标是让下一跳的位置具有正确的分布。先把问题倒过来，问键至少留到第几个桶还有多大概率。设刚落在b号，这个时候共有b加一个桶。增加下一个桶时，留下的概率是当前桶数除以新桶数。把这些分数连乘，中间的分子和分母逐个消去，只留下起始桶数除以终点桶数。于是下一跳至少到i的概率，就是b加一除以i。现在抽一个均匀数，把b加一除以这个数，再向下取整。结果大于等于i，恰好对应这个均匀数落在同样长度的区间里。举例取零点三六，二除以零点三六向下取整得五。这个数用于演示公式，原文的示例表没有公布对应的随机种子。",
+      "component_edges": [
+        {
+          "from": 1,
+          "to": 2,
+          "type": "推进",
+          "reason": "从事件解释得到概率。"
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "type": "推进",
+          "reason": "反解出一次直接采样。"
+        },
+        {
+          "from": 3,
+          "to": 4,
+          "type": "推进",
+          "reason": "代入数字演示取整。"
+        }
+      ],
+      "handoffs": [
+        {
+          "from": "p11",
+          "term": "jump"
+        }
+      ],
+      "incoming": {
+        "from": "p11",
+        "type": "推进",
+        "reason": "从一个键的具体跳点，转向下一跳至少达到i的概率。"
+      }
+    },
+    {
+      "id": "p13",
+      "title": "遇到越界跳点就返回",
+      "relation": "推进",
+      "source": "图1及Explanation of the algorithm，PDF第2、5页；k₃路径见第4页",
+      "questions": [
+        "Q3"
+      ],
+      "seconds": 63,
+      "blocks": [
+        {
+          "anchor": "思路与技术挑战",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "公式给出下一跳点j；实现从b=−1、j=0开始，目标桶数为n。",
+          "defines": [],
+          "uses": [
+            "jump"
+          ]
+        },
+        {
+          "anchor": "当j<n，先令b=j。64位状态用键初始化，每轮做一次线性同余更新，从高位构造r并计算新的j。",
+          "defines": [
+            "lcg"
+          ],
+          "uses": [
+            "key"
+          ]
+        },
+        {
+          "anchor": "当j≥n，返回b。以k₃的跳点0→1→5→7→10为例，n=10时跳点10越界，返回7。",
+          "defines": [],
+          "uses": [
+            "jump"
+          ]
+        },
+        {
+          "anchor": "桶号查询只保存当前状态与两个跳点，不需持久点表。",
+          "defines": [],
+          "uses": []
+        }
+      ],
+      "claim": "当j<n，先令b=j。64位状态用键初始化，每轮做一次线性同余更新，从高位构造r并计算新的j。",
+      "script": "再把公式放回原文图一。开始时把第一个合法编号零设为候选。只要候选还在目标容量内，就把它记作最近的合法解，然后用六十四位状态算出下一个候选。原实现用线性同余生成器更新状态，并把高三十一位加一再除以二的三十一次方，得到非零的离散均匀数近似。还用刚才那条示例轨迹，查十个桶时合法编号只有零到九。下一候选到十，说明已经越界，于是返回刚记住的七。换成十一个桶，编号十就合法。例子说明同一个键怎样随容量改变位置。",
+      "component_edges": [
+        {
+          "from": 1,
+          "to": 2,
+          "type": "推进",
+          "reason": "初始化后执行循环。"
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "type": "推进",
+          "reason": "越界时返回上一合法状态。"
+        },
+        {
+          "from": 3,
+          "to": 4,
+          "type": "推进",
+          "reason": "从状态流推出所需存储。"
+        }
+      ],
+      "handoffs": [
+        {
+          "from": "p12",
+          "term": "jump"
+        }
+      ],
+      "incoming": {
+        "from": "p12",
+        "type": "推进",
+        "reason": "把已导出的下一跳点放入有终止条件的循环。"
+      }
+    },
+    {
+      "id": "p14",
+      "title": "每次查找平均跳几次",
+      "relation": "推进",
+      "source": "Performance Analysis，第6页；图1，第2页",
+      "questions": [
+        "Q3",
+        "Q4"
+      ],
+      "seconds": 52,
+      "blocks": [
+        {
+          "anchor": "思路与技术挑战",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "桶号查询只访问跳点；加入第i个桶时有1/i的键会跳过去。",
+          "defines": [],
+          "uses": [
+            "jump"
+          ]
+        },
+        {
+          "anchor": "单次查询的期望循环数为1+Σᵢ₌₂ⁿ1/i，n>1时小于1+ln n；n=1时恰好循环一次。",
+          "defines": [
+            "loops"
+          ],
+          "uses": []
+        },
+        {
+          "anchor": "访问的跳点很少且无需保存点表。能否转化为更短的单次映射耗时，还需同平台计时。",
+          "defines": [
+            "maptime"
+          ],
+          "uses": [
+            "jump"
+          ]
+        }
+      ],
+      "claim": "单次查询的期望循环数为1+Σᵢ₌₂ⁿ1/i，n>1时小于1+ln n；n=1时恰好循环一次。",
+      "script": "可以用一个简短的期望计算解释速度。第i个桶加入时，一个键恰好转入该桶的概率是一除以i。把每个可能跳点贡献的一次迭代乘上出现概率，再从二加到目标桶数，得到期望的跳点数。循环还要处理起始位置，于是多一项一。对多于一个桶的情况，总量小于自然对数加一。这说的是对键取平均的计算量。一次真实查询是多少纳秒，还受机器和具体基线实现影响，因此要进入实验。",
+      "component_edges": [
+        {
+          "from": 1,
+          "to": 2,
+          "type": "推进",
+          "reason": "把逐个跳转的概率相加。"
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "type": "推进",
+          "reason": "将理论量连接到测量问题。"
+        }
+      ],
+      "handoffs": [
+        {
+          "from": "p13",
+          "term": "jump"
+        }
+      ],
+      "incoming": {
+        "from": "p13",
+        "type": "推进",
+        "reason": "从循环只访问跳点推出平均需要迭代几次。"
+      }
+    },
+    {
+      "id": "p15",
+      "title": "怎样分别检验四项代价",
+      "relation": "分层",
+      "source": "Performance Measurements，PDF第6–12页，图2–7及末页建表表格",
+      "questions": [
+        "Q4"
+      ],
+      "seconds": 39,
+      "blocks": [
+        {
+          "anchor": "对比基线与实验结果",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "理论给出期望循环数；为检验少访问跳点能否缩短单次映射耗时，固定64位GNU C++、Xeon E5-1650与32GB内存，输入为伪随机整数键。",
+          "defines": [],
+          "uses": [
+            "loops",
+            "jump",
+            "maptime"
+          ]
+        },
+        {
+          "anchor": "哈希环的Karger A用平衡树存点，每点48字节；Karger B用排序向量和二分查找，每点8字节，扩容要重建。",
+          "defines": [],
+          "uses": [
+            "ring"
+          ]
+        },
+        {
+          "anchor": "先以键空间份额检验跳点的分配，再看点表内存与建表耗时，最后比较单次映射耗时。原文计时扣除了循环开销。",
+          "defines": [
+            "storage"
+          ],
+          "uses": [
+            "maptime"
+          ]
+        }
+      ],
+      "claim": "哈希环的Karger A用平衡树存点，每点48字节；Karger B用排序向量和二分查找，每点8字节，扩容要重建。",
+      "script": "实验需要先弄清对手是谁。两个Karger版本实现相同的圆环规则，A版用平衡树保存和寻找点，B版把点排进向量做二分查找，哈希值截成三十二位以节省内存。排序向量很紧凑，代价是改桶数时要重建。计时输入是伪随机整数键。下面分开读证据，先看空间分配和客户端点表，最后在同一台机器上比较映射一个键的时间。Rendezvous出现在相关工作中，作者没有给出它的实测计时。",
+      "component_edges": [
+        {
+          "from": 1,
+          "to": 2,
+          "type": "分层",
+          "reason": "明确同平台的基线实现。"
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "type": "推进",
+          "reason": "用分项测量比较两种点表与跳跃计算。"
+        }
+      ],
+      "incoming": {
+        "from": "p14",
+        "type": "推进",
+        "reason": "理论的迭代数没有纳秒单位，需确定平台与计时基线。"
+      }
+    },
+    {
+      "id": "p16",
+      "title": "均匀性还影响谁来迁移",
+      "relation": "推进",
+      "source": "Key Distribution，PDF第6–7页，图2及新增第1001个桶的算例",
+      "questions": [
+        "Q4"
+      ],
+      "seconds": 48,
+      "blocks": [
+        {
+          "anchor": "对比基线与实验结果",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "先读键空间份额。各桶所占份额的相对离散度σ/μ越小，均匀性越好。",
+          "defines": [
+            "disp"
+          ],
+          "uses": [
+            "balance"
+          ]
+        },
+        {
+          "anchor": "图2｜每桶1000点的Karger为0.0315723，Jump为0.00000000764；指标σ/μ无量纲。",
+          "defines": [],
+          "uses": [
+            "disp"
+          ]
+        },
+        {
+          "anchor": "再看扩容来源：1000→1001桶时，Jump使每个旧桶各迁出约0.1%的自身键空间；每桶10点的Karger最多由10个旧桶供给。",
+          "defines": [],
+          "uses": [
+            "ring"
+          ]
+        },
+        {
+          "anchor": "键空间份额衡量映射的分配；实际字节数、访问热度还受数据本身影响。",
+          "defines": [],
+          "uses": []
+        }
+      ],
+      "claim": "图2｜每桶1000点的Karger为0.0315723，Jump为0.00000000764；指标σ/μ无量纲。",
+      "script": "图二把每个桶得到的键空间份额看成一个数，再看这些数的标准差相对于平均数有多大。即使圆环每桶放一千个点，表中这一比值仍约为百分之三点一六。Jump的数值则接近零。原文还举了一个有不同分母的例子，一千个旧桶再加一个桶，每个旧桶大致交出自己键空间的千分之一。圆环若每桶只放十个点，至多十个旧桶会提供数据。这一例比较的是谁分担搬迁，不是在说系统总共要搬十倍的数据。",
+      "component_edges": [
+        {
+          "from": 1,
+          "to": 2,
+          "type": "推进",
+          "reason": "按定义读图2的数。"
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "type": "分层",
+          "reason": "从整体均匀性转到各搬迁来源。"
+        },
+        {
+          "from": 3,
+          "to": 4,
+          "type": "推进",
+          "reason": "指出键空间指标的外延。"
+        }
+      ],
+      "handoffs": [
+        {
+          "from": "p05",
+          "term": "balance"
+        }
+      ],
+      "incoming": {
+        "from": "p15",
+        "type": "推进",
+        "reason": "第一项比较用各桶份额的相对离散度衡量均匀性。"
+      }
+    },
+    {
+      "id": "p17",
+      "title": "点表也要常驻和初始化",
+      "relation": "对比",
+      "source": "Space Requirements与Initialization Time，图3见第8页，建表时间表见第12页",
+      "questions": [
+        "Q4"
+      ],
+      "seconds": 43,
+      "blocks": [
+        {
+          "anchor": "对比基线与实验结果",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "每桶增加点数使σ/μ下降；为量化改善键空间份额所付的代价，比较每个客户端的点表内存与首次建表耗时。",
+          "defines": [],
+          "uses": [
+            "disp",
+            "storage"
+          ]
+        },
+        {
+          "anchor": "每桶1000点、1000个桶｜点表内存：Karger A为46MB；Karger B为7.6MB。",
+          "defines": [],
+          "uses": [
+            "storage"
+          ]
+        },
+        {
+          "anchor": "每桶1000点、1024个桶｜建表耗时：Karger A为0.61秒；Karger B为0.093秒。",
+          "defines": [],
+          "uses": [
+            "ring"
+          ]
+        },
+        {
+          "anchor": "Jump无需构建或保存桶点表，只在调用期间保留少数变量。建表数据和查询数据要分别读取。",
+          "defines": [],
+          "uses": []
+        }
+      ],
+      "claim": "每桶1000点、1000个桶｜点表内存：Karger A为46MB；Karger B为7.6MB。",
+      "script": "图三记录点表常驻内存。每桶都用一千个点、总共一千个桶时，树版点表占四十六兆字节，向量版占七点六兆字节。再翻到原文最后一页看建表，那里对应的桶数是一千零二十四。树版需要零点六一秒，向量版需要零点零九三秒。两组表的桶数略有不同，也分别度量空间和时间。Jump没有对应的点表需要创建，但函数本身仍要用几个变量。",
+      "component_edges": [
+        {
+          "from": 1,
+          "to": 2,
+          "type": "分层",
+          "reason": "给出空间读数。"
+        },
+        {
+          "from": 1,
+          "to": 3,
+          "type": "分层",
+          "reason": "给出时间读数。"
+        },
+        {
+          "from": 2,
+          "to": 4,
+          "type": "对比",
+          "reason": "有表方案与直接计算的空间口径。"
+        }
+      ],
+      "handoffs": [
+        {
+          "from": "p15",
+          "term": "storage"
+        }
+      ],
+      "incoming": {
+        "from": "p16",
+        "type": "推进",
+        "reason": "沿同一个均匀性指标追问，以增加环上点数换取较小离散度付出了什么。"
+      }
+    },
+    {
+      "id": "p18",
+      "title": "空闲缓存下谁算得快",
+      "relation": "对比",
+      "source": "Execution Time，PDF第8–9页，图4的1024桶行与图5",
+      "questions": [
+        "Q4"
+      ],
+      "seconds": 38,
+      "blocks": [
+        {
+          "anchor": "对比基线与实验结果",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "每个客户端备好点表后，从点表内存和建表耗时切到单次映射耗时；只计算一个键的桶号，先看无缓存竞争条件。",
+          "defines": [],
+          "uses": [
+            "maptime",
+            "storage"
+          ]
+        },
+        {
+          "anchor": "图4｜1024个桶，Karger每桶1000点；同平台，扣除循环开销。",
+          "defines": [],
+          "uses": [
+            "ring"
+          ]
+        },
+        {
+          "anchor": "单次映射耗时：Jump为65纳秒，Karger A为658纳秒，Karger B为194纳秒。",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "无缓存竞争时，其他程序的数据尚未挤占这次查表所用的缓存。",
+          "defines": [],
+          "uses": []
+        }
+      ],
+      "claim": "图4｜1024个桶，Karger每桶1000点；同平台，扣除循环开销。",
+      "script": "这次从头开始读计时，点表已经准备好，不再计算建表时间。图四固定一千零二十四个桶，并在环上每桶放一千个点。先看相对紧凑的向量版，每次映射是一百九十四纳秒；Jump是六十五纳秒。树版同一行是六百五十八纳秒。表里还有每桶十点和一百点的列，取数时必须和所说的点数对应起来。",
+      "component_edges": [
+        {
+          "from": 1,
+          "to": 2,
+          "type": "推进",
+          "reason": "明确已建表的测量设置。"
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "type": "推进",
+          "reason": "按相同点数和桶数横读。"
+        }
+      ],
+      "handoffs": [
+        {
+          "from": "p15",
+          "term": "maptime"
+        }
+      ],
+      "incoming": {
+        "from": "p17",
+        "type": "推进",
+        "reason": "将已经建好的点表带入单键查询基准。"
+      }
+    },
+    {
+      "id": "p19",
+      "title": "缓存竞争如何改变读数",
+      "relation": "对比",
+      "source": "Execution Time，第10–11页，图6的1024桶行及图7；无竞争参照见图4",
+      "questions": [
+        "Q4"
+      ],
+      "seconds": 36,
+      "blocks": [
+        {
+          "anchor": "对比基线与实验结果",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "沿用1024个桶、环每桶1000点及算一个键的单次映射耗时；从无缓存竞争切到模拟缓存竞争，观察查表对缓存可用量的敏感性。",
+          "defines": [],
+          "uses": [
+            "maptime"
+          ]
+        },
+        {
+          "anchor": "缓存竞争负载由每次散列配套的读取16个随机字节和一次连续64KB读取构成，数据来自额外分配的1GB内存。原文说明计时已扣循环开销，未单列这些读操作的扣时方式。",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "图6｜单次映射耗时：Jump为67纳秒，Karger A为1075纳秒，Karger B为341纳秒。",
+          "defines": [],
+          "uses": [
+            "maptime"
+          ]
+        },
+        {
+          "anchor": "对照无竞争时的65、658、194纳秒，两个点表查找变慢更多；这里的测量单位始终是单次映射。",
+          "defines": [],
+          "uses": []
+        }
+      ],
+      "claim": "每次映射同时从额外的1GB内存读取16个随机字节和一块连续64KB数据。",
+      "script": "图六只改变基准测试周围的访存活动。每次映射时让程序额外读一批随机字节和一块连续数据，模拟服务器还要访问其他结构。Jump由六十五变为六十七纳秒。两个点表版本分别变成一千零七十五和三百四十一纳秒。这样的变化与点表查找受缓存挤占影响更大相符。论文测的是本机算桶号，数字不能直接换算成分布式请求的端到端时延。作者说明结果已扣循环开销，但没有单独交代这些额外读取如何扣时。这里据表比较同一负载下各实现的读数。",
+      "component_edges": [
+        {
+          "from": 1,
+          "to": 2,
+          "type": "推进",
+          "reason": "给出缓存竞争的具体构造。"
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "type": "推进",
+          "reason": "读取同条件下的数值。"
+        },
+        {
+          "from": 3,
+          "to": 4,
+          "type": "对比",
+          "reason": "和上一页同算法数值逐项对照。"
+        }
+      ],
+      "handoffs": [
+        {
+          "from": "p18",
+          "term": "maptime"
+        }
+      ],
+      "incoming": {
+        "from": "p18",
+        "type": "对比",
+        "reason": "固定同一桶数与环上点数，再改变缓存竞争条件。"
+      }
+    },
+    {
+      "id": "p20",
+      "title": "连续编号使少量跳跃足以定位",
+      "relation": "分层",
+      "source": "引言、图1、图2、图4、图6及Related work，PDF第1–3、6、8、10页",
+      "questions": [
+        "Q1",
+        "Q3",
+        "Q4"
+      ],
+      "seconds": 30,
+      "blocks": [
+        {
+          "anchor": "回到均衡与单调性：每次仅使1/(n+1)的键转入新桶，按相同概率直接抽取跳点。",
+          "defines": [],
+          "uses": [
+            "balance",
+            "mon",
+            "jump"
+          ]
+        },
+        {
+          "anchor": "为解释缓存竞争下的差异，回看两种查桶路径：Jump直接计算跳点，Karger需要查点表。固定1024个桶、环每桶1000点，算一个键时，Jump在无缓存竞争与模拟缓存竞争下的单次映射耗时分别为65和67纳秒。",
+          "defines": [],
+          "uses": [
+            "maptime"
+          ]
+        },
+        {
+          "anchor": "适用条件：所有客户端共享0至n−1的连续桶号；任意中间桶独立退出的缓存集群需要其他映射方案。",
+          "defines": [],
+          "uses": [
+            "ids"
+          ]
+        }
+      ],
+      "claim": "回到均衡与单调性：每次仅使1/(n+1)的键转入新桶，按相同概率直接抽取跳点。",
+      "script": "回到开头。只要所有客户端看到同样的连续桶号，哪一次扩容可能改变一个键的位置，就有一条能计算的概率规律。Jump直接抽取这些位置，从而保留均衡与单调性，又不必维护点表。上一页里，同样增加缓存竞争，点表查找的耗时增幅更大。Jump只计算几个跳点，两次测量分别为六十五和六十七纳秒。能否采用这种办法，首先要看系统能否把容量改变表达成连续编号末尾的增减。",
+      "component_edges": [
+        {
+          "from": 0,
+          "to": 1,
+          "type": "推进",
+          "reason": "概率机制与查询读数相连。"
+        },
+        {
+          "from": 1,
+          "to": 2,
+          "type": "分层",
+          "reason": "限定该优势适用的系统。"
+        }
+      ],
+      "incoming": {
+        "from": "p19",
+        "type": "推进",
+        "reason": "读完时延后回到最初两条分配性质，将机制、读数和限制合并。"
+      }
+    }
+  ],
+  "content_graph": {
+    "mode": "full",
+    "overview": "p02",
+    "sections": [
+      {
+        "id": "basics",
+        "title": "存储扩容的约束",
+        "agenda": "p03",
+        "items": [
+          {
+            "page": "p04",
+            "label": "取模分片"
+          },
+          {
+            "page": "p05",
+            "label": "均衡与单调性"
+          },
+          {
+            "page": "p06",
+            "label": "连续桶号"
+          }
+        ]
+      },
+      {
+        "id": "paper",
+        "title": "跳跃算法的推导与验证",
+        "agenda": "p07",
+        "items": [
+          {
+            "page": "p08",
+            "label": "问题及其重要性"
+          },
+          {
+            "page": "p09",
+            "label": "已有工作的缺陷"
+          },
+          {
+            "page": "p10",
+            "label": "思路与技术挑战"
+          },
+          {
+            "page": "p15",
+            "label": "对比基线与实验结果"
+          }
+        ]
+      }
+    ],
+    "pages": {
+      "p01": {
+        "role": "cover"
+      },
+      "p02": {
+        "role": "overview"
+      },
+      "p03": {
+        "role": "agenda",
+        "section": "basics",
+        "subtitle": "存储扩容的约束"
+      },
+      "p04": {
+        "role": "content",
+        "section": "basics",
+        "subtitle": "取模分片"
+      },
+      "p05": {
+        "role": "content",
+        "section": "basics",
+        "subtitle": "均衡与单调性"
+      },
+      "p06": {
+        "role": "content",
+        "section": "basics",
+        "subtitle": "连续桶号"
+      },
+      "p07": {
+        "role": "agenda",
+        "section": "paper",
+        "subtitle": "跳跃算法的推导与验证"
+      },
+      "p08": {
+        "role": "content",
+        "section": "paper",
+        "subtitle": "问题及其重要性"
+      },
+      "p09": {
+        "role": "content",
+        "section": "paper",
+        "subtitle": "已有工作的缺陷"
+      },
+      "p10": {
+        "role": "content",
+        "section": "paper",
+        "subtitle": "思路与技术挑战"
+      },
+      "p11": {
+        "role": "content",
+        "section": "paper",
+        "subtitle": "思路与技术挑战"
+      },
+      "p12": {
+        "role": "content",
+        "section": "paper",
+        "subtitle": "思路与技术挑战"
+      },
+      "p13": {
+        "role": "content",
+        "section": "paper",
+        "subtitle": "思路与技术挑战"
+      },
+      "p14": {
+        "role": "content",
+        "section": "paper",
+        "subtitle": "思路与技术挑战"
+      },
+      "p15": {
+        "role": "content",
+        "section": "paper",
+        "subtitle": "对比基线与实验结果"
+      },
+      "p16": {
+        "role": "content",
+        "section": "paper",
+        "subtitle": "对比基线与实验结果"
+      },
+      "p17": {
+        "role": "content",
+        "section": "paper",
+        "subtitle": "对比基线与实验结果"
+      },
+      "p18": {
+        "role": "content",
+        "section": "paper",
+        "subtitle": "对比基线与实验结果"
+      },
+      "p19": {
+        "role": "content",
+        "section": "paper",
+        "subtitle": "对比基线与实验结果"
+      },
+      "p20": {
+        "role": "conclusion"
+      }
+    }
+  },
+  "transition_contract": {
+    "version": 1,
+    "contexts": {
+      "p01": {
+        "role": "setup",
+        "object": null,
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      },
+      "p02": {
+        "role": "navigation",
+        "object": null,
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      },
+      "p03": {
+        "role": "navigation",
+        "object": null,
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      },
+      "p04": {
+        "role": "setup",
+        "object": null,
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      },
+      "p05": {
+        "role": "setup",
+        "object": null,
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      },
+      "p06": {
+        "role": "setup",
+        "object": null,
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      },
+      "p07": {
+        "role": "navigation",
+        "object": null,
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      },
+      "p08": {
+        "role": "setup",
+        "object": null,
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      },
+      "p09": {
+        "role": "setup",
+        "object": null,
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      },
+      "p10": {
+        "role": "method",
+        "object": "跳点",
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      },
+      "p11": {
+        "role": "method",
+        "object": "跳点",
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      },
+      "p12": {
+        "role": "method",
+        "object": "跳点",
+        "metric": null,
+        "denominator": null,
+        "stage": null,
+        "criterion": "P(j≥i)"
+      },
+      "p13": {
+        "role": "method",
+        "object": "跳点",
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      },
+      "p14": {
+        "role": "result",
+        "object": "跳点",
+        "metric": "期望循环数",
+        "denominator": null,
+        "stage": null
+      },
+      "p15": {
+        "role": "setup",
+        "object": "键空间份额",
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      },
+      "p16": {
+        "role": "result",
+        "object": "键空间份额",
+        "metric": "σ/μ",
+        "denominator": "键空间",
+        "stage": null
+      },
+      "p17": {
+        "role": "result",
+        "object": "点表",
+        "metric": "点表内存",
+        "denominator": "每个客户端",
+        "stage": null
+      },
+      "p18": {
+        "role": "result",
+        "object": "点表",
+        "metric": "单次映射耗时",
+        "denominator": "一个键",
+        "stage": "无缓存竞争"
+      },
+      "p19": {
+        "role": "result",
+        "object": "点表",
+        "metric": "单次映射耗时",
+        "denominator": "一个键",
+        "stage": "模拟缓存竞争"
+      },
+      "p20": {
+        "role": "summary",
+        "object": "跳点",
+        "metric": "单次映射耗时",
+        "denominator": "一个键",
+        "stage": null,
+        "revisits": "p05"
+      }
+    },
+    "edges": [
+      {
+        "from": "p01",
+        "to": "p02",
+        "kind": "navigation",
+        "before": "存储扩容的约束决定一个键该怎样找到新位置。",
+        "after": "存储扩容的约束｜从一次扩容看哪些数据必须搬走。",
+        "link": {
+          "menu": "to",
+          "items": [
+            "存储扩容的约束",
+            "跳跃算法的推导与验证"
+          ],
+          "selected": "存储扩容的约束"
+        }
+      },
+      {
+        "from": "p02",
+        "to": "p03",
+        "kind": "navigation",
+        "before": "存储扩容的约束｜从一次扩容看哪些数据必须搬走。",
+        "after": "存储扩容的约束",
+        "link": {
+          "menu": "from",
+          "items": [
+            "存储扩容的约束",
+            "跳跃算法的推导与验证"
+          ],
+          "selected": "存储扩容的约束"
+        }
+      },
+      {
+        "from": "p03",
+        "to": "p04",
+        "kind": "navigation",
+        "before": "取模分片｜换除数为什么会改写旧位置？",
+        "after": "取模分片",
+        "link": {
+          "menu": "from",
+          "items": [
+            "取模分片",
+            "均衡与单调性",
+            "连续桶号"
+          ],
+          "selected": "取模分片"
+        }
+      },
+      {
+        "from": "p04",
+        "to": "p05",
+        "kind": "sequence",
+        "before": "若按键空间均分，两个新桶合计只需2/12=1/6；旧桶之间的迁移没有填补新容量。",
+        "after": "单调性要求扩容时键只从旧桶转入新桶，禁止两个旧桶之间的迁移。",
+        "link": {
+          "product": "迁移",
+          "action": "若按键空间均分，两个新桶合计只需2/12=1/6；旧桶之间的迁移没有填补新容量。",
+          "use": "单调性要求扩容时键只从旧桶转入新桶，禁止两个旧桶之间的迁移。"
+        }
+      },
+      {
+        "from": "p05",
+        "to": "p06",
+        "kind": "sequence",
+        "before": "对同一个键比较扩容前后的桶号，就能判断这次移动是否符合单调性。",
+        "after": "用逻辑桶号追踪同一份数据；某台机器故障时，可由副本或接替机器继续提供该分片。",
+        "link": {
+          "product": "桶号",
+          "action": "对同一个键比较扩容前后的桶号，就能判断这次移动是否符合单调性。",
+          "use": "用逻辑桶号追踪同一份数据；某台机器故障时，可由副本或接替机器继续提供该分片。"
+        }
+      },
+      {
+        "from": "p06",
+        "to": "p07",
+        "kind": "sequence",
+        "before": "连续桶号允许在末尾添桶、从末尾减桶；任意中间桶退出会留下编号空洞。",
+        "after": "问题及其重要性｜连续桶号给客户端省去了什么输入？",
+        "link": {
+          "product": "连续桶号",
+          "action": "连续桶号允许在末尾添桶、从末尾减桶；任意中间桶退出会留下编号空洞。",
+          "use": "问题及其重要性｜连续桶号给客户端省去了什么输入？"
+        }
+      },
+      {
+        "from": "p07",
+        "to": "p08",
+        "kind": "navigation",
+        "before": "问题及其重要性｜连续桶号给客户端省去了什么输入？",
+        "after": "问题及其重要性",
+        "link": {
+          "menu": "from",
+          "items": [
+            "问题及其重要性",
+            "已有工作的缺陷",
+            "思路与技术挑战",
+            "对比基线与实验结果"
+          ],
+          "selected": "问题及其重要性"
+        }
+      },
+      {
+        "from": "p08",
+        "to": "p09",
+        "kind": "sequence",
+        "before": "一致性哈希把键映射到桶，并在容量变化时尽量保留原映射。",
+        "after": "同一项一致性哈希查询，Karger环先把键放上圆环，顺时针取第一个标记点所属的桶。每桶多放点改善均衡，但点表随桶数和点数增长。",
+        "link": {
+          "product": "一致性哈希",
+          "action": "一致性哈希把键映射到桶，并在容量变化时尽量保留原映射。",
+          "use": "同一项一致性哈希查询，Karger环先把键放上圆环，顺时针取第一个标记点所属的桶。每桶多放点改善均衡，但点表随桶数和点数增长。"
+        }
+      },
+      {
+        "from": "p09",
+        "to": "p10",
+        "kind": "sequence",
+        "before": "两条路线都能支持任意桶编号。本文只服务连续桶号，因此可以改为计算键何时转到新增的桶。",
+        "after": "连续桶号把扩容拆成逐次加一个桶。记ch(k,n)为键k在n个桶时的桶号。",
+        "link": {
+          "product": "连续桶号",
+          "action": "两条路线都能支持任意桶编号。本文只服务连续桶号，因此可以改为计算键何时转到新增的桶。",
+          "use": "连续桶号把扩容拆成逐次加一个桶。记ch(k,n)为键k在n个桶时的桶号。"
+        },
+        "changes": {
+          "object": {
+            "cue": "以键为种子反复产生可复现的随机数，直接生成下一跳点j；j达到桶数时返回上一个落点b。",
+            "why": "直接生成"
+          }
+        }
+      },
+      {
+        "from": "p10",
+        "to": "p11",
+        "kind": "sequence",
+        "before": "难点是跳过中间桶后仍要保留逐桶判定的概率规律；检验对象是下一跳点的分布。",
+        "after": "逐桶判定每次增加一个桶，用以k为种子的伪随机数决定是否跳转到新桶，概率为1/(n+1)。",
+        "link": {
+          "product": "逐桶判定",
+          "action": "难点是跳过中间桶后仍要保留逐桶判定的概率规律；检验对象是下一跳点的分布。",
+          "use": "逐桶判定每次增加一个桶，用以k为种子的伪随机数决定是否跳转到新桶，概率为1/(n+1)。"
+        }
+      },
+      {
+        "from": "p11",
+        "to": "p12",
+        "kind": "sequence",
+        "before": "写b表示上次落点，j表示下一跳点。k₃落在b=1之后，直到桶数增至6才跳到j=5。",
+        "after": "给定上次落点b，对整数i>b，下一跳点j≥i表示到了i个桶时键仍未离开b。",
+        "link": {
+          "product": "下一跳点",
+          "action": "写b表示上次落点，j表示下一跳点。k₃落在b=1之后，直到桶数增至6才跳到j=5。",
+          "use": "给定上次落点b，对整数i>b，下一跳点j≥i表示到了i个桶时键仍未离开b。"
+        },
+        "timeline": {
+          "mode": "static",
+          "basis": "下一跳点",
+          "reading": "给定上次落点b，对整数i>b，下一跳点j≥i表示到了i个桶时键仍未离开b。"
+        }
+      },
+      {
+        "from": "p12",
+        "to": "p13",
+        "kind": "sequence",
+        "before": "讲解示例：b=1且r=0.36时得到j=5；这说明公式可以一步给出合法的下一跳点。",
+        "after": "公式给出下一跳点j；实现从b=−1、j=0开始，目标桶数为n。",
+        "link": {
+          "product": "下一跳点",
+          "action": "讲解示例：b=1且r=0.36时得到j=5；这说明公式可以一步给出合法的下一跳点。",
+          "use": "公式给出下一跳点j；实现从b=−1、j=0开始，目标桶数为n。"
+        }
+      },
+      {
+        "from": "p13",
+        "to": "p14",
+        "kind": "sequence",
+        "before": "桶号查询只保存当前状态与两个跳点，不需持久点表。",
+        "after": "桶号查询只访问跳点；加入第i个桶时有1/i的键会跳过去。",
+        "link": {
+          "product": "桶号查询",
+          "action": "桶号查询只保存当前状态与两个跳点，不需持久点表。",
+          "use": "桶号查询只访问跳点；加入第i个桶时有1/i的键会跳过去。"
+        },
+        "changes": {
+          "metric": {
+            "cue": "单次查询的期望循环数为1+Σᵢ₌₂ⁿ1/i，n>1时小于1+ln n；n=1时恰好循环一次。",
+            "why": "单次查询"
+          }
+        },
+        "timeline": {
+          "mode": "static",
+          "basis": "跳点",
+          "reading": "桶号查询只访问跳点；加入第i个桶时有1/i的键会跳过去。"
+        }
+      },
+      {
+        "from": "p14",
+        "to": "p15",
+        "kind": "sequence",
+        "before": "访问的跳点很少且无需保存点表。能否转化为更短的单次映射耗时，还需同平台计时。",
+        "after": "理论给出期望循环数；为检验少访问跳点能否缩短单次映射耗时，固定64位GNU C++、Xeon E5-1650与32GB内存，输入为伪随机整数键。",
+        "link": {
+          "product": "单次映射耗时",
+          "action": "访问的跳点很少且无需保存点表。能否转化为更短的单次映射耗时，还需同平台计时。",
+          "use": "理论给出期望循环数；为检验少访问跳点能否缩短单次映射耗时，固定64位GNU C++、Xeon E5-1650与32GB内存，输入为伪随机整数键。"
+        },
+        "changes": {
+          "object": {
+            "cue": "先以键空间份额检验跳点的分配，再看点表内存与建表耗时，最后比较单次映射耗时。原文计时扣除了循环开销。",
+            "why": "检验"
+          },
+          "metric": {
+            "cue": "理论给出期望循环数；为检验少访问跳点能否缩短单次映射耗时，固定64位GNU C++、Xeon E5-1650与32GB内存，输入为伪随机整数键。",
+            "why": "为检验"
+          }
+        }
+      },
+      {
+        "from": "p15",
+        "to": "p16",
+        "kind": "sequence",
+        "before": "先以键空间份额检验跳点的分配，再看点表内存与建表耗时，最后比较单次映射耗时。原文计时扣除了循环开销。",
+        "after": "先读键空间份额。各桶所占份额的相对离散度σ/μ越小，均匀性越好。",
+        "link": {
+          "product": "键空间份额",
+          "action": "先以键空间份额检验跳点的分配，再看点表内存与建表耗时，最后比较单次映射耗时。原文计时扣除了循环开销。",
+          "use": "先读键空间份额。各桶所占份额的相对离散度σ/μ越小，均匀性越好。"
+        },
+        "changes": {
+          "metric": {
+            "cue": "先读键空间份额。各桶所占份额的相对离散度σ/μ越小，均匀性越好。",
+            "why": "均匀性"
+          },
+          "denominator": {
+            "cue": "先读键空间份额。各桶所占份额的相对离散度σ/μ越小，均匀性越好。",
+            "why": "各桶所占份额"
+          }
+        }
+      },
+      {
+        "from": "p16",
+        "to": "p17",
+        "kind": "sequence",
+        "before": "先读键空间份额。各桶所占份额的相对离散度σ/μ越小，均匀性越好。",
+        "after": "每桶增加点数使σ/μ下降；为量化改善键空间份额所付的代价，比较每个客户端的点表内存与首次建表耗时。",
+        "link": {
+          "product": "σ/μ",
+          "action": "先读键空间份额。各桶所占份额的相对离散度σ/μ越小，均匀性越好。",
+          "use": "每桶增加点数使σ/μ下降；为量化改善键空间份额所付的代价，比较每个客户端的点表内存与首次建表耗时。"
+        },
+        "changes": {
+          "object": {
+            "cue": "每桶增加点数使σ/μ下降；为量化改善键空间份额所付的代价，比较每个客户端的点表内存与首次建表耗时。",
+            "why": "为量化"
+          },
+          "metric": {
+            "cue": "每桶增加点数使σ/μ下降；为量化改善键空间份额所付的代价，比较每个客户端的点表内存与首次建表耗时。",
+            "why": "为量化"
+          },
+          "denominator": {
+            "cue": "每桶增加点数使σ/μ下降；为量化改善键空间份额所付的代价，比较每个客户端的点表内存与首次建表耗时。",
+            "why": "所付的代价"
+          }
+        }
+      },
+      {
+        "from": "p17",
+        "to": "p18",
+        "kind": "sequence",
+        "before": "Jump无需构建或保存桶点表，只在调用期间保留少数变量。建表数据和查询数据要分别读取。",
+        "after": "每个客户端备好点表后，从点表内存和建表耗时切到单次映射耗时；只计算一个键的桶号，先看无缓存竞争条件。",
+        "link": {
+          "product": "点表",
+          "action": "Jump无需构建或保存桶点表，只在调用期间保留少数变量。建表数据和查询数据要分别读取。",
+          "use": "每个客户端备好点表后，从点表内存和建表耗时切到单次映射耗时；只计算一个键的桶号，先看无缓存竞争条件。"
+        },
+        "changes": {
+          "metric": {
+            "cue": "每个客户端备好点表后，从点表内存和建表耗时切到单次映射耗时；只计算一个键的桶号，先看无缓存竞争条件。",
+            "why": "只计算"
+          },
+          "denominator": {
+            "cue": "每个客户端备好点表后，从点表内存和建表耗时切到单次映射耗时；只计算一个键的桶号，先看无缓存竞争条件。",
+            "why": "只计算"
+          },
+          "stage": {
+            "cue": "每个客户端备好点表后，从点表内存和建表耗时切到单次映射耗时；只计算一个键的桶号，先看无缓存竞争条件。",
+            "why": "只计算"
+          }
+        }
+      },
+      {
+        "from": "p18",
+        "to": "p19",
+        "kind": "parallel",
+        "before": "每个客户端备好点表后，从点表内存和建表耗时切到单次映射耗时；只计算一个键的桶号，先看无缓存竞争条件。",
+        "after": "沿用1024个桶、环每桶1000点及算一个键的单次映射耗时；从无缓存竞争切到模拟缓存竞争，观察查表对缓存可用量的敏感性。",
+        "link": {
+          "axis": "单次映射耗时",
+          "first": "无缓存竞争",
+          "second": "模拟缓存竞争"
+        },
+        "changes": {
+          "stage": {
+            "cue": "沿用1024个桶、环每桶1000点及算一个键的单次映射耗时；从无缓存竞争切到模拟缓存竞争，观察查表对缓存可用量的敏感性。",
+            "why": "观察查表"
+          }
+        }
+      },
+      {
+        "from": "p19",
+        "to": "p20",
+        "kind": "return",
+        "before": "图6｜单次映射耗时：Jump为67纳秒，Karger A为1075纳秒，Karger B为341纳秒。",
+        "after": "回到均衡与单调性：每次仅使1/(n+1)的键转入新桶，按相同概率直接抽取跳点。",
+        "link": {
+          "target": "p05",
+          "prior": "均衡与单调性",
+          "addition": "直接抽取跳点",
+          "cue": "回到均衡与单调性：每次仅使1/(n+1)的键转入新桶，按相同概率直接抽取跳点。"
+        },
+        "changes": {
+          "object": {
+            "cue": "为解释缓存竞争下的差异，回看两种查桶路径：Jump直接计算跳点，Karger需要查点表。固定1024个桶、环每桶1000点，算一个键时，Jump在无缓存竞争与模拟缓存竞争下的单次映射耗时分别为65和67纳秒。",
+            "why": "为解释缓存竞争下的差异"
+          },
+          "stage": {
+            "cue": "为解释缓存竞争下的差异，回看两种查桶路径：Jump直接计算跳点，Karger需要查点表。固定1024个桶、环每桶1000点，算一个键时，Jump在无缓存竞争与模拟缓存竞争下的单次映射耗时分别为65和67纳秒。",
+            "why": "为解释缓存竞争下的差异"
+          }
+        }
+      }
+    ]
+  },
+  "source_lines": [
+    "; 先依据论文填写期望的含义，再从成稿选取可定位的引文。页名、引文均为字符串。",
+    "(func 承接 ((前页 str) (后页 str) (留下的问题 str) (新增依据 str)) bool",
+    "  (and (next 前页 后页)",
+    "       (and (shown 前页 留下的问题) (shown 后页 新增依据))))",
+    "",
+    "(func 展开到证据 ((预告页 str) (承接页 str) (证据页 str) (承诺 str) (具体比较或演示目的 str) (结果 str)) bool",
+    "  (and (承接 预告页 承接页 承诺 具体比较或演示目的)",
+    "       (shown 证据页 结果)))",
+    "(assert \"条件来自独立设定\" (承接 \"p05\" \"p06\" \"允许哪些桶加入或退出，还取决于系统设定\" \"本文另加一项存储设定\"))",
+    "(assert \"候选集合与选择规则\" (承接 \"p06\" \"p07\" \"给定键落到哪一桶仍需要映射规则\" \"连续桶号给客户端省去了什么输入\"))",
+    "(assert \"算例定位符号，尾概率支撑一般结论\" (展开到证据 \"p10\" \"p11\" \"p12\" \"检验对象是下一跳点的分布\" \"这个例子只说明如何辨认b和j\" \"两种算法若给出相同的尾概率，就有相同的下一跳点分布\"))",
+    "(assert \"竞争负载的计时边界\" (shown \"p19\" \"未单列这些读操作的扣时方式\"))"
+  ]
+}

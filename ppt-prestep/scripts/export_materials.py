@@ -1,0 +1,164 @@
+"""Export four answers, slide-by-slide production instructions and speech from a single verified plan."""
+import argparse
+from pathlib import Path
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import os
+from transition_screen import digest, read, save
+from content_graph import compile_graph,graph_screen
+from design_rules import load_design,design_brief
+
+ROOT=Path(__file__).resolve().parents[1]
+FRAME_NAMES={"Q1":"问题及其重要性","Q2":"已有工作的缺陷","Q3":"思路与技术挑战","Q4":"对比基线与实验结果"}
+LAYOUT={"并列":"用同等空间放置各项，共同的上位对象置于栏首。",
+        "推进":"沿阅读方向排列步骤，把前一步的产物与用到该产物的下一步连起来。",
+        "对比":"固定比较轴。将各对象放在同一组行列或对齐的图中。",
+        "分层":"分开总对象与组成部分，只连接有包含或依赖关系的节点。"}
+
+def markdown(value,depth=0):
+    if isinstance(value,dict):
+        return "\n".join("  "*depth+f"- **{k}**　"+(markdown(v,depth+1) if not isinstance(v,(dict,list))
+                         else "\n"+markdown(v,depth+1)) for k,v in value.items())
+    if isinstance(value,list):
+        return "\n".join("  "*depth+"- "+markdown(v,depth+1) for v in value)
+    return str(value)
+
+def build_text(plan,graph):
+    frames=[f"# {plan['paper']}｜四个阅读问题"]
+    for key,name in FRAME_NAMES.items():
+        frames.extend([f"## {name}",markdown(plan["answers"][key])])
+    frames.append("## 分层关键词")
+    levels={}
+    for term in plan["terms"].values():
+        aliases=term.get("aliases",[])
+        prereq=[plan["terms"][k]["name"] for k in term.get("requires",[])]
+        line=f"- **{term['name']}**　{term['definition']}"
+        if aliases:line+="　同义名或符号为"+"、".join(aliases)+"。"
+        if prereq:line+="　先理解"+"、".join(prereq)+"。"
+        levels.setdefault(term["layer"],[]).append(line)
+    for level,words in levels.items():frames.extend([f"### {level}","\n".join(words)])
+    if plan.get("source"):
+        frames.extend(["## 论文",str(plan["source"])])
+    choices=load_design(plan.get("design",{}))
+    style=choices["presentation.style"]["value"]
+    prompts=[f"# {plan['paper']}｜逐页制作提示",
+        f"请用{style}的可编辑学术版式制作。下列各页的屏显单元按阅读顺序列出。保持原文数据、单位、适用范围与图表编号。将组件之间的逻辑落实到位置、分栏、连线或共用坐标。原图需回到附带论文核实。页间理由用于排版判断，核心关系应从屏幕读出。逐页口播另附。"]
+    speech=[f"# {plan['paper']}｜逐页口播"]
+    edges={e["to"]:e for e in plan["transition_contract"]["edges"]}
+    elapsed=0
+    for i,p in enumerate(plan["pages"],1):
+        title=f"## {i:02}　{p['title']}"
+        prompts.extend([title,f"**本页要说明什么**　{p['claim']}"])
+        topology=graph["pages"][p["id"]]
+        role_name={"cover":"封面","overview":"总目录","agenda":"章节分目录","content":"正文","conclusion":"结论"}[topology["role"]]
+        prompts.append(f"**原生页面角色**　{role_name}")
+        if topology["role"]=="overview":
+            prompts.append("**目录对应**　"+"、".join(s["title"] for s in graph["sections"]))
+        if topology["role"]=="agenda":
+            section=next(s for s in graph["sections"] if s.get("agenda")==p["id"])
+            prompts.append("**条目与展开页**　"+"、".join(f"{it['label']} → {it['page']}" for it in section["items"]))
+        if topology.get("subtitle"):
+            prompts.append(f"**定位小标题**　{topology['subtitle']}")
+        questions=[FRAME_NAMES[q] for q in p["questions"] if q in FRAME_NAMES]
+        if questions:
+            prompts.append("**对应阅读问题**　"+"、".join(questions))
+        if p.get("incoming"):
+            e=edges[p["id"]]
+            prompts.extend([f"**承接上页**　{p['incoming']['reason']}",
+                    f"前页留下「{e['before']}」。本页让听众看到「{e['after']}」。"])
+        prompts.extend([f"**组件与排布**　{p.get('layout') or LAYOUT.get(p.get('relation'),'按以下阅读顺序组织组件。')}",
+            "\n".join(f"{n}. {b['anchor']}" for n,b in enumerate(p["blocks"],1))])
+        for edge in p.get("component_edges",[]):
+            prompts.append(f"组件{edge['from']+1}到组件{edge['to']+1}采用{edge['type']}关系。{edge['reason']}")
+        if topology["edges"]:
+            labels={n["id"]:n["anchor"] for n in topology["nodes"]}
+            prompts.append("**须表达的组件关系**\n\n"+"\n".join(
+                f"- 「{labels[e['from']]}」→「{labels[e['to']]}」（{e['relation']}）" for e in topology["edges"]))
+        terms=list(dict.fromkeys(t for b in p["blocks"] for t in b.get("defines",[])))
+        if terms:
+            prompts.append("**本页首次解释**　"+"　".join(f"{plan['terms'][t]['name']}（{plan['terms'][t]['definition']}）" for t in terms))
+        for ev in plan.get("evidence",[]):
+            if ev["page"]==p["id"]:
+                prompts.append(f"**证据如何呈现**　{ev['criterion']}。{ev['result']}　**范围**　{ev['limit']}　**来源**　{ev['source']}")
+        prompts.append(f"**来源定位**　{p['source']}")
+        elapsed+=p["seconds"]
+        speech.extend([f"{title}（{p['seconds']}秒）",p["script"]])
+    speech.insert(1,f"预计合计{int(elapsed)//60}分{int(elapsed)%60}秒。")
+    return {"四问.md":frames,"逐页制作提示.md":prompts,"逐页口播.md":speech}
+
+class ExportError(ValueError):
+    def __init__(self,stage,code,detail):
+        super().__init__(detail)
+        self.stage,self.code=stage,code
+
+def run(cmd):
+    stage=" ".join([Path(cmd[0]).name]+([str(cmd[1])] if len(cmd)>1 and str(cmd[1]) in ("check","compile","bundle") else []))
+    proc=subprocess.run([sys.executable,"-B","-X","utf8",*map(str,cmd)],capture_output=True,
+                        text=True,encoding="utf8",errors="replace",env=dict(os.environ,PYTHONIOENCODING="utf-8"))
+    msg="\n".join(x.strip() for x in (proc.stdout,proc.stderr) if x.strip())
+    if proc.returncode:raise ExportError(stage,proc.returncode,msg or "子步骤未完成")
+    if msg:print(msg)
+
+def export(plan_path,destination):
+    plan=read(plan_path)
+    choices=load_design(plan.get("design",{}))
+    duration=choices["talk.seconds"]
+    if duration["origin"]=="user" and plan.get("budget")!=duration["value"]:
+        raise ValueError(f"talk.seconds: 用户指定{duration['value']}秒，底稿预算为{plan.get('budget')}秒")
+    if any(not isinstance(p.get("script"),str) or not p["script"].strip() for p in plan["pages"]):
+        raise ValueError("缺少逐页讲稿，无法导出完整交接材料")
+    if destination.exists():
+        raise ValueError("导出目录已存在。请使用新目录保存修订版。")
+    destination.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
+        stage=Path(tmp)/"bundle"
+        stage.mkdir()
+        run([ROOT/"scripts/verify_run.py",plan_path,"--receipt",stage/"底稿回执.json"])
+        graph=compile_graph(plan)
+        (stage/"设计要求.md").write_text(design_brief(plan.get("design",{})),encoding="utf8")
+        screen=graph_screen(plan,graph)
+        save(stage/"screen.json",screen)
+        for name,parts in build_text(plan,graph).items():
+            (stage/name).write_text("\n\n".join(parts)+"\n",encoding="utf8")
+        shutil.copy2(ROOT/"references/language.md",stage/"验证语言.md")
+        source_tool=ROOT/"scripts/pptlogic.py"
+        tool=stage/"pptlogic.pyz"
+        run([source_tool,"bundle","-o",tool])
+        run([source_tool,"compile",plan_path,"-o",stage/"talk.pptlogic"])
+        statements=read(stage/"talk.pptlogic")["source_lines"]
+        (stage/"论文规则.pptl").write_text("\n".join(statements)+"\n",encoding="utf8")
+        run([tool,"check",stage/"talk.pptlogic","--screen",stage/"screen.json","--source",stage/"论文规则.pptl","--receipt",stage/"验证回执.json"])
+        (stage/"复验说明.md").write_text(
+            "# 复验这份汇报\n\n在本目录打开终端，用Python执行以下命令。\n\n"
+            "```text\npython -B pptlogic.pyz check talk.pptlogic --screen screen.json --source 论文规则.pptl --receipt 复验.json\n```\n\n"
+            "制作完PowerPoint后，把文件放在本目录，并复验实际投影文字。\n\n"
+            "```text\npython -B pptlogic.pyz check talk.pptlogic --pptx 汇报.pptx --receipt 成品复验.json\n```\n\n"
+            "原始回执与文件指纹在本目录。读者对论证的理解及图表在投影上的可辨性需另行核实。\n",
+            encoding="utf8")
+        files={p.relative_to(stage).as_posix():digest(p) for p in sorted(stage.rglob("*")) if p.is_file()}
+        save(stage/"manifest.json",{"plan_sha256":digest(plan_path),"files":files})
+        stage.rename(destination)
+
+if __name__=="__main__":
+    ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("plan",type=Path)
+    ap.add_argument("out",type=Path)
+    ap.add_argument("--error-receipt",type=Path,help="另存失败回执；默认使用输出目录旁的 .errors.json")
+    args=ap.parse_args()
+    report=args.error_receipt or args.out.with_name(args.out.name+".errors.json")
+    if report.resolve() in (args.plan.resolve(),args.out.resolve()):ap.error("失败回执不可覆盖输入或输出目录")
+    try:
+        export(args.plan,args.out)
+    except (OSError,ValueError,TypeError,KeyError) as exc:
+        step=getattr(exc,"stage","export")
+        code=getattr(exc,"code",2)
+        hint={"pptlogic.py compile":"查看诊断中的主张、四问归属、节点或证据位置，改正底稿后重试。",
+              "pptlogic.pyz check":"在受检页核对屏显文字、节点端点及规则。未判定项目须补观察或调整预算。"}
+        save(report,{"status":"inconclusive" if code==3 else "failed","exit_code":code,"stage":step,
+                     "input":str(args.plan),"input_sha256":digest(args.plan) if args.plan.is_file() else None,
+                     "diagnostic":str(exc),"hint":hint.get(step,"依照具体字段或文件位置修正，再次运行同一命令。")})
+        print(f"{step}：{exc}\n诊断回执：{report}",file=sys.stderr)
+        sys.exit(code)

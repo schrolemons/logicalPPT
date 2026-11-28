@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.pptx -text
+*.jpg -text
+*.png -text
+# Frozen screen bytes are bound to peer-review SHA-256 values.
+evaluation/** -text whitespace=trailing-space,space-before-tab,cr-at-eol

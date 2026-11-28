@@ -1,0 +1,354 @@
+{
+  "paper": "Same Stats, Different Graphs",
+  "source": "https://www.research.autodesk.com/app/uploads/2023/03/same-stats-different-graphs.pdf_rec2hRjLLGgM7Cn2T.pdf",
+  "answers": {
+    "Q1": {
+      "领域问题": "怎样向读者展示绘图能揭示的信息？",
+      "本文问题": "能否定向生成图形各异而常用摘要统计相同的数据？",
+      "重要性": "仅看均值、标准差和相关性的读者可能忽略几何结构。"
+    },
+    "Q2": {
+      "实现": "Anscombe用四组数据展示相同摘要下的图形差异。",
+      "效果": "已有实例能说明差异存在。",
+      "局限": "固定的四组实例没有提供按给定目标形状生成更多数据的办法。",
+      "改进": "用保留统计约束的定向扰动生成多种图形。"
+    },
+    "Q3": {
+      "广泛思路": "局部改动点的位置，保留统计摘要并逐步靠近目标。",
+      "技术挑战": "形状目标与统计精度需要同时满足。",
+      "方法总览": "从种子点集出发，提出扰动、检查统计量，再按形状目标及退火准则接受。",
+      "关键模块": "退火在早期容许部分暂时变差的候选，减轻局部阻滞。"
+    },
+    "Q4": {
+      "评估条件": "相同种子、选定摘要保留两位小数。",
+      "基线实现": "将同摘要的原始点集和多个目标点集并排。",
+      "证据": "论文示例1生成不同目标形状，所选摘要在报告精度内相同。"
+    }
+  },
+  "issues": {
+    "main": "能否生成具有特定视觉形状且保留指定摘要的数据？"
+  },
+  "claims": {
+    "design": {
+      "issue": "main",
+      "question": "Q3",
+      "statement": "局部改动点的位置，保留统计摘要并逐步靠近目标。",
+      "method_page": "p3",
+      "method_anchor": "约束扰动限制每次移动对摘要统计的影响。"
+    }
+  },
+  "terms": {
+    "summary": {
+      "name": "摘要统计",
+      "layer": "基础",
+      "definition": "一组数据的均值、标准差和相关系数等。",
+      "requires": [],
+      "source": "https://www.research.autodesk.com/app/uploads/2023/03/same-stats-different-graphs.pdf_rec2hRjLLGgM7Cn2T.pdf"
+    },
+    "plot": {
+      "name": "散点图",
+      "layer": "基础",
+      "definition": "用点的位置显示成对观测。",
+      "requires": [],
+      "source": "https://www.research.autodesk.com/app/uploads/2023/03/same-stats-different-graphs.pdf_rec2hRjLLGgM7Cn2T.pdf"
+    },
+    "perturb": {
+      "name": "约束扰动",
+      "layer": "机制",
+      "definition": "微调一个点，检查统计约束。",
+      "requires": [
+        "summary"
+      ],
+      "source": "https://www.research.autodesk.com/app/uploads/2023/03/same-stats-different-graphs.pdf_rec2hRjLLGgM7Cn2T.pdf"
+    }
+  },
+  "pages": [
+    {
+      "id": "p1",
+      "title": "摘要能否唯一决定图形",
+      "claim": "散点的几何结构未被少数统计量唯一确定。",
+      "source": "https://www.research.autodesk.com/app/uploads/2023/03/same-stats-different-graphs.pdf_rec2hRjLLGgM7Cn2T.pdf",
+      "questions": [
+        "Q1"
+      ],
+      "relation": "对比",
+      "seconds": 30,
+      "blocks": [
+        {
+          "anchor": "摘要统计",
+          "defines": [
+            "summary"
+          ],
+          "uses": []
+        },
+        {
+          "anchor": "散点图",
+          "defines": [
+            "plot"
+          ],
+          "uses": []
+        },
+        {
+          "anchor": "用散点图检查摘要数值留下的形状信息。",
+          "defines": [],
+          "uses": []
+        }
+      ]
+    },
+    {
+      "id": "p2",
+      "title": "固定四例与定向生成",
+      "claim": "已知实例引出可控生成需求。",
+      "source": "https://www.research.autodesk.com/app/uploads/2023/03/same-stats-different-graphs.pdf_rec2hRjLLGgM7Cn2T.pdf",
+      "questions": [
+        "Q2"
+      ],
+      "relation": "对比",
+      "incoming": {
+        "from": "p1",
+        "type": "推进",
+        "reason": "从现象走向构造问题"
+      },
+      "seconds": 30,
+      "blocks": [
+        {
+          "anchor": "四组实例用散点图揭示相似统计量下的不同形状。",
+          "defines": [],
+          "uses": [
+            "plot"
+          ]
+        },
+        {
+          "anchor": "生成目标要求摘要统计保持相同精度。",
+          "defines": [],
+          "uses": [
+            "summary"
+          ]
+        },
+        {
+          "anchor": "比较四组散点图能看出固定例子的局限。",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "四组固定例子引出生成目标。",
+          "defines": [],
+          "uses": []
+        }
+      ]
+    },
+    {
+      "id": "p3",
+      "title": "扰动保统计，退火调形状",
+      "claim": "两个条件共同约束候选点集。",
+      "source": "https://www.research.autodesk.com/app/uploads/2023/03/same-stats-different-graphs.pdf_rec2hRjLLGgM7Cn2T.pdf",
+      "questions": [
+        "Q3"
+      ],
+      "relation": "分层",
+      "incoming": {
+        "from": "p2",
+        "type": "推进",
+        "reason": "生成新例需要可执行过程"
+      },
+      "seconds": 30,
+      "blocks": [
+        {
+          "anchor": "约束扰动限制每次移动对摘要统计的影响。",
+          "defines": [
+            "perturb"
+          ],
+          "uses": [
+            "summary"
+          ]
+        },
+        {
+          "anchor": "同时检验统计精度与图形差异，使用散点图观察变化。",
+          "defines": [],
+          "uses": [
+            "plot"
+          ]
+        },
+        {
+          "anchor": "通过约束扰动实现生成目标。",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "散点图改变形状时还能保持摘要统计吗？",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "统计精度与图形差异",
+          "defines": [],
+          "uses": []
+        }
+      ],
+      "handoffs": [
+        {
+          "from": "p1",
+          "term": "summary"
+        }
+      ]
+    },
+    {
+      "id": "p4",
+      "title": "同摘要下的不同形状",
+      "claim": "形状不同的点集显示所选摘要的非唯一性。",
+      "source": "https://www.research.autodesk.com/app/uploads/2023/03/same-stats-different-graphs.pdf_rec2hRjLLGgM7Cn2T.pdf",
+      "questions": [
+        "Q4"
+      ],
+      "relation": "对比",
+      "incoming": {
+        "from": "p3",
+        "type": "推进",
+        "reason": "构造之后逐项检查两个目标"
+      },
+      "seconds": 30,
+      "blocks": [
+        {
+          "anchor": "并排散点图展示数据集的形状。",
+          "defines": [],
+          "uses": [
+            "plot"
+          ]
+        },
+        {
+          "anchor": "摘要统计统一比较到两位小数。",
+          "defines": [],
+          "uses": [
+            "summary"
+          ]
+        },
+        {
+          "anchor": "同时检查统计精度与图形差异，散点图才支持同摘要异形。",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "仅有外形改变时，摘要可能也变了。",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "外形改变且摘要吻合时，才说明兼顾两项目标。",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "图1并列形态各异、所选摘要相同的点集。",
+          "defines": [],
+          "uses": []
+        }
+      ]
+    }
+  ],
+  "budget": 120,
+  "evidence": [
+    {
+      "why": "只看图或只看数字都不能核实双重目标。",
+      "criterion": "目标形状和指定摘要的精度",
+      "conditions": "二维点集、所选统计量保留两位小数",
+      "result": "图1并列形态各异、所选摘要相同的点集。",
+      "source": "论文示例1、图1与图3；图2用于对照已有四组样例。",
+      "limit": "图形和有限精度摘要的结果不推广为所有统计量完全相等。",
+      "claim": "design",
+      "page": "p4",
+      "motivated_on": "p3",
+      "reason_anchor": "同时检验统计精度与图形差异，使用散点图观察变化。",
+      "screen_anchor": "图1并列形态各异、所选摘要相同的点集。"
+    }
+  ],
+  "transition_contract": {
+    "version": 1,
+    "contexts": {
+      "p1": {
+        "role": "setup",
+        "object": "散点图",
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      },
+      "p2": {
+        "role": "setup",
+        "object": "散点图",
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      },
+      "p3": {
+        "role": "method",
+        "object": "散点图",
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      },
+      "p4": {
+        "role": "result",
+        "object": "散点图",
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      }
+    },
+    "edges": [
+      {
+        "from": "p1",
+        "to": "p2",
+        "kind": "sequence",
+        "before": "用散点图检查摘要数值留下的形状信息。",
+        "after": "比较四组散点图能看出固定例子的局限。",
+        "link": {
+          "product": "散点图",
+          "action": "用散点图检查摘要数值留下的形状信息。",
+          "use": "比较四组散点图能看出固定例子的局限。"
+        }
+      },
+      {
+        "from": "p2",
+        "to": "p3",
+        "kind": "sequence",
+        "before": "四组固定例子引出生成目标。",
+        "after": "通过约束扰动实现生成目标。",
+        "link": {
+          "product": "生成目标",
+          "action": "四组固定例子引出生成目标。",
+          "use": "通过约束扰动实现生成目标。"
+        }
+      },
+      {
+        "from": "p3",
+        "to": "p4",
+        "kind": "inference",
+        "before": "散点图改变形状时还能保持摘要统计吗？",
+        "after": "同时检查统计精度与图形差异，散点图才支持同摘要异形。",
+        "gap": "散点图改变形状时还能保持摘要统计吗？",
+        "test": {
+          "criterion": "统计精度与图形差异",
+          "branches": [
+            {
+              "when": "仅有外形改变",
+              "then": "摘要可能也变了",
+              "cue": "仅有外形改变时，摘要可能也变了。"
+            },
+            {
+              "when": "外形改变且摘要吻合",
+              "then": "兼顾两项目标",
+              "cue": "外形改变且摘要吻合时，才说明兼顾两项目标。"
+            }
+          ]
+        },
+        "timeline": {
+          "mode": "static",
+          "basis": "统计精度与图形差异",
+          "reading": "同时检查统计精度与图形差异，散点图才支持同摘要异形。"
+        }
+      }
+    ]
+  },
+  "content_graph": {
+    "mode": "excerpt"
+  }
+}

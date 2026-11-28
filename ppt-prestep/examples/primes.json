@@ -1,0 +1,359 @@
+{
+  "paper": "PRIMES is in P",
+  "source": "https://annals.math.princeton.edu/wp-content/uploads/annals-v160-n2-p12.pdf",
+  "answers": {
+    "Q1": {
+      "领域问题": "怎样判定整数是否为素数？",
+      "本文问题": "能否无条件、确定性地在输入位数的多项式时间内判定？",
+      "重要性": "试除保证正确，但输入按位计长时，试到平方根的代价过高。"
+    },
+    "Q2": {
+      "实现": "试除查因子；Miller的确定性方案用额外假设，Rabin变体引入随机性。",
+      "效果": "各有正确性、确定性或效率方面的保证。",
+      "局限": "需要让无条件、确定性和多项式上界同时成立。",
+      "改进": "转向有限个多项式同余检验。"
+    },
+    "Q3": {
+      "广泛思路": "限制多项式运算的规模，同时排除合数伪装。",
+      "技术挑战": "取模降低次数也损失信息。",
+      "方法总览": "先排除完全幂，选择合适的r，检查小因子，再对有界数量的a检查同余。",
+      "关键模块": "在模X^r−1及模n下检验，证明满足足够多条件的候选受到约束。"
+    },
+    "Q4": {
+      "评估条件": "输入为整数n>1，以其二进制位数计规模。",
+      "基线实现": "比较试除的最坏情况与此前确定性或随机判定的前提。",
+      "证据": "定理4.1保证正确性，定理5.1给出输入位数的多项式时间界。"
+    }
+  },
+  "issues": {
+    "main": "确定性、无条件与多项式时间能否同时成立？"
+  },
+  "claims": {
+    "design": {
+      "issue": "main",
+      "question": "Q3",
+      "statement": "限制多项式运算的规模，同时排除合数伪装。",
+      "method_page": "p3",
+      "method_anchor": "有界同余检验限制运算规模，使计算量能够按输入位数估计。"
+    }
+  },
+  "terms": {
+    "bits": {
+      "name": "输入位数",
+      "layer": "基础",
+      "definition": "二进制表示该整数所需的长度。",
+      "requires": [],
+      "source": "https://annals.math.princeton.edu/wp-content/uploads/annals-v160-n2-p12.pdf"
+    },
+    "prime": {
+      "name": "素性判定",
+      "layer": "任务",
+      "definition": "输出输入是素数还是合数。",
+      "requires": [],
+      "source": "https://annals.math.princeton.edu/wp-content/uploads/annals-v160-n2-p12.pdf"
+    },
+    "mod": {
+      "name": "有界同余检验",
+      "layer": "机制",
+      "definition": "在选定商环中比较两边。",
+      "requires": [
+        "bits"
+      ],
+      "source": "https://annals.math.princeton.edu/wp-content/uploads/annals-v160-n2-p12.pdf"
+    }
+  },
+  "pages": [
+    {
+      "id": "p1",
+      "title": "位数决定问题规模",
+      "claim": "输入的长度与其数值不同。",
+      "source": "https://annals.math.princeton.edu/wp-content/uploads/annals-v160-n2-p12.pdf",
+      "questions": [
+        "Q1"
+      ],
+      "relation": "分层",
+      "seconds": 30,
+      "blocks": [
+        {
+          "anchor": "输入位数",
+          "defines": [
+            "bits"
+          ],
+          "uses": []
+        },
+        {
+          "anchor": "素性判定",
+          "defines": [
+            "prime"
+          ],
+          "uses": []
+        },
+        {
+          "anchor": "素性判定把输入位数作为问题规模。",
+          "defines": [],
+          "uses": []
+        }
+      ]
+    },
+    {
+      "id": "p2",
+      "title": "三项要求为何难以兼得",
+      "claim": "比较正确性、随机性和代价。",
+      "source": "https://annals.math.princeton.edu/wp-content/uploads/annals-v160-n2-p12.pdf",
+      "questions": [
+        "Q2"
+      ],
+      "relation": "对比",
+      "incoming": {
+        "from": "p1",
+        "type": "推进",
+        "reason": "位数尺度改变对试除开销的判断"
+      },
+      "seconds": 30,
+      "blocks": [
+        {
+          "anchor": "试除的最坏情况代价随输入位数快速增长。",
+          "defines": [],
+          "uses": [
+            "bits"
+          ]
+        },
+        {
+          "anchor": "随机判定放宽了素性判定的确定性要求。",
+          "defines": [],
+          "uses": [
+            "prime"
+          ]
+        },
+        {
+          "anchor": "按输入位数比较试除的代价。",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "素性判定还需同时满足三项要求。",
+          "defines": [],
+          "uses": []
+        }
+      ]
+    },
+    {
+      "id": "p3",
+      "title": "缩小同余检验的规模",
+      "claim": "把高次恒等式变成有界次数的检验。",
+      "source": "https://annals.math.princeton.edu/wp-content/uploads/annals-v160-n2-p12.pdf",
+      "questions": [
+        "Q3"
+      ],
+      "relation": "推进",
+      "incoming": {
+        "from": "p2",
+        "type": "推进",
+        "reason": "已有算法的保证尚不齐备"
+      },
+      "seconds": 30,
+      "blocks": [
+        {
+          "anchor": "有界同余检验限制运算规模，使计算量能够按输入位数估计。",
+          "defines": [
+            "mod"
+          ],
+          "uses": [
+            "bits"
+          ]
+        },
+        {
+          "anchor": "对于素性判定，需分别证明判定正确和计算量受控。",
+          "defines": [],
+          "uses": [
+            "prime"
+          ]
+        },
+        {
+          "anchor": "用有界同余检验争取同时满足三项要求。",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "素性判定能否同时保证判定正确且计算量受控？",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "正确性与时间界",
+          "defines": [],
+          "uses": []
+        }
+      ],
+      "handoffs": [
+        {
+          "from": "p1",
+          "term": "bits"
+        }
+      ]
+    },
+    {
+      "id": "p4",
+      "title": "正确性与时间界共同收束",
+      "claim": "两条证明分别兑现判定和资源承诺。",
+      "source": "https://annals.math.princeton.edu/wp-content/uploads/annals-v160-n2-p12.pdf",
+      "questions": [
+        "Q4"
+      ],
+      "relation": "分层",
+      "incoming": {
+        "from": "p3",
+        "type": "分层",
+        "reason": "将算法保证拆成正确性与代价"
+      },
+      "seconds": 30,
+      "blocks": [
+        {
+          "anchor": "定理4.1证明包含有界同余检验的算法正确。",
+          "defines": [],
+          "uses": [
+            "mod"
+          ]
+        },
+        {
+          "anchor": "定理5.1给出相对于输入位数的多项式时间上界。",
+          "defines": [],
+          "uses": [
+            "bits"
+          ]
+        },
+        {
+          "anchor": "素性判定的正确性与时间界分别由两条定理保证。",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "只证明正确性时，计算量仍待证明。",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "另有多项式上界时，两项保证同时成立。",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "素性判定",
+          "defines": [],
+          "uses": []
+        },
+        {
+          "anchor": "确定性、无条件且具有多项式时间上界。",
+          "defines": [],
+          "uses": []
+        }
+      ]
+    }
+  ],
+  "budget": 120,
+  "evidence": [
+    {
+      "why": "输出正确仍需时间可控。",
+      "criterion": "正确性证明与位复杂度界",
+      "conditions": "期刊2004版，输入整数大于一",
+      "result": "确定性、无条件且具有多项式时间上界。",
+      "source": "§4定理4.1，§5定理5.1",
+      "limit": "最坏情况上界不说明实现的墙钟速度。",
+      "claim": "design",
+      "page": "p4",
+      "motivated_on": "p3",
+      "reason_anchor": "对于素性判定，需分别证明判定正确和计算量受控。",
+      "screen_anchor": "确定性、无条件且具有多项式时间上界。"
+    }
+  ],
+  "transition_contract": {
+    "version": 1,
+    "contexts": {
+      "p1": {
+        "role": "setup",
+        "object": "素性判定",
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      },
+      "p2": {
+        "role": "setup",
+        "object": "素性判定",
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      },
+      "p3": {
+        "role": "method",
+        "object": "素性判定",
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      },
+      "p4": {
+        "role": "result",
+        "object": "素性判定",
+        "metric": null,
+        "denominator": null,
+        "stage": null
+      }
+    },
+    "edges": [
+      {
+        "from": "p1",
+        "to": "p2",
+        "kind": "sequence",
+        "before": "素性判定把输入位数作为问题规模。",
+        "after": "按输入位数比较试除的代价。",
+        "link": {
+          "product": "输入位数",
+          "action": "素性判定把输入位数作为问题规模。",
+          "use": "按输入位数比较试除的代价。"
+        }
+      },
+      {
+        "from": "p2",
+        "to": "p3",
+        "kind": "sequence",
+        "before": "素性判定还需同时满足三项要求。",
+        "after": "用有界同余检验争取同时满足三项要求。",
+        "link": {
+          "product": "三项要求",
+          "action": "素性判定还需同时满足三项要求。",
+          "use": "用有界同余检验争取同时满足三项要求。"
+        }
+      },
+      {
+        "from": "p3",
+        "to": "p4",
+        "kind": "inference",
+        "before": "素性判定能否同时保证判定正确且计算量受控？",
+        "after": "素性判定的正确性与时间界分别由两条定理保证。",
+        "gap": "素性判定能否同时保证判定正确且计算量受控？",
+        "test": {
+          "criterion": "正确性与时间界",
+          "branches": [
+            {
+              "when": "只证明正确性",
+              "then": "计算量仍待证明",
+              "cue": "只证明正确性时，计算量仍待证明。"
+            },
+            {
+              "when": "另有多项式上界",
+              "then": "两项保证同时成立",
+              "cue": "另有多项式上界时，两项保证同时成立。"
+            }
+          ]
+        },
+        "timeline": {
+          "mode": "static",
+          "basis": "正确性与时间界",
+          "reading": "素性判定的正确性与时间界分别由两条定理保证。"
+        }
+      }
+    ]
+  },
+  "content_graph": {
+    "mode": "excerpt"
+  }
+}

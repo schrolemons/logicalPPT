@@ -1,0 +1,13 @@
+{
+  "request":"做一场八分钟的报告。比较两项证据对同一结论的支持；共用一份总目录，跳过逐章目录。",
+  "requirements":[
+    {"id":"talk.seconds","request":"八分钟","value":480},
+    {"id":"navigation.agendas","request":"跳过逐章目录","value":false},
+    {"id":"user.two_inputs","request":"证据A和证据B分别指向结论C","source":[
+      "(func 分别指向 ((页 str) (甲 str) (乙 str) (结论 str)) bool",
+      "  (and (edge 页 甲 结论) (edge 页 乙 结论)))",
+      "(assert \"两项证据共同支持结论\" (分别指向 \"findings\" \"A\" \"B\" \"C\"))"
+    ]}
+  ],
+  "methods":[{"name":"双证据比较","purpose":"分别呈现两项观测，因此读者可以判断各自能支持哪部分结论。","rule_id":"user.two_inputs"}]
+}

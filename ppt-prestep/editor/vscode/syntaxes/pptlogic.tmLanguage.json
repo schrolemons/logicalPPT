@@ -1,0 +1,20 @@
+{
+  "name": "PPTLogic Rules",
+  "scopeName": "source.pptlogic-rules",
+  "patterns": [
+    { "name": "comment.line.semicolon.pptlogic", "begin": ";", "end": "$" },
+    {
+      "name": "string.quoted.double.pptlogic", "begin": "\"", "end": "\"|$",
+      "patterns": [{ "name": "constant.character.escape.pptlogic", "match": "\\\\." }]
+    },
+    {
+      "match": "(\\()(\\s*)([^()\\s;\"]+)",
+      "captures": {
+        "1": { "name": "punctuation.section.parens.begin.pptlogic" },
+        "3": { "name": "entity.name.function.pptlogic" }
+      }
+    },
+    { "name": "constant.numeric.integer.pptlogic", "match": "(?<![^()\\s;])[+-]?[0-9]+(?![^()\\s;])" },
+    { "name": "punctuation.section.parens.pptlogic", "match": "[()]" }
+  ]
+}
