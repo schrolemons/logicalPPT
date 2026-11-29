@@ -13,12 +13,6 @@ from design_rules import load_design,design_brief
 
 ROOT=Path(__file__).resolve().parents[1]
 FRAME_NAMES={"Q1":"问题及其重要性","Q2":"已有工作的缺陷","Q3":"思路与技术挑战","Q4":"对比基线与实验结果"}
-LAYOUT={"并列":"用同等空间放置各项，共同的上位对象置于栏首。",
-        "推进":"沿阅读方向排列步骤，把前一步的产物与用到该产物的下一步连起来。",
-        "对比":"固定比较轴。将各对象放在同一组行列或对齐的图中。",
-        "分层":"分开总对象与组成部分，只连接有包含或依赖关系的节点。",
-        "先总后分":"总述先标出目标、共同思路与分支；各分支沿用相应因素，呈现具体操作和结果。"}
-
 def markdown(value,depth=0):
     if isinstance(value,dict):
         return "\n".join("  "*depth+f"- **{k}**　"+(markdown(v,depth+1) if not isinstance(v,(dict,list))
@@ -41,6 +35,18 @@ def build_text(plan,graph):
                        **{k: v for k, v in answers.items()
                           if k not in ("广泛思路", "技术挑战", "方法总览", "关键模块", "解决方法")}}
         frames.extend([f"## {name}",markdown(answers)])
+        if plan.get("argument_map") and any(p.get("provenance") for p in plan["pages"]):
+            frames.append("以上是讲者按阅读问题归纳的回答。以下引文对应实际正文。")
+            from provenance import LABELS
+            from argument_roles import entries
+            for q,role,pid,quote,_ in entries(plan["argument_map"]):
+                if q!=key: continue
+                p=next(p for p in plan["pages"] if p["id"]==pid)
+                for idx,block in enumerate(p["blocks"]):
+                    if quote in block["anchor"]:
+                        e=next((e for e in p["provenance"]["entries"] if f"b{idx}" in e["units"]),None)
+                        if e:frames.append(f"- {role} · {LABELS[e['kind']]}　{quote}（{pid}，{e.get('locator',p['source'])}）")
+                        break
     frames.append("## 分层关键词")
     levels={}
     for term in plan["terms"].values():
@@ -49,6 +55,7 @@ def build_text(plan,graph):
         line=f"- **{term['name']}**　{term['definition']}"
         if aliases:line+="　同义名或符号为"+"、".join(aliases)+"。"
         if prereq:line+="　先理解"+"、".join(prereq)+"。"
+        line+="　"+term.get("source","")
         levels.setdefault(term["layer"],[]).append(line)
     for level,words in levels.items():frames.extend([f"### {level}","\n".join(words)])
     figs = plan.get("source_figures") or {}
@@ -62,7 +69,7 @@ def build_text(plan,graph):
     choices=load_design(plan.get("design",{}))
     style=choices["presentation.style"]["value"]
     prompts=[f"# {plan['paper']}｜逐页制作提示",
-        f"请用{style}的可编辑学术版式制作。下列各页的屏显单元按阅读顺序列出。保持原文数据、单位、适用范围与图表编号。将组件之间的逻辑落实到位置、分栏、连线或共用坐标。原图需回到附带论文核实。页间理由用于排版判断，核心关系应从屏幕读出。逐页口播另附。"]
+        f"请用{style}的可编辑学术版式制作。下列各页的屏显单元按阅读顺序列出。保持原文数据、单位、适用范围与图表编号。将组件之间的逻辑落实到位置、分栏、连线或共用坐标。按放映宽度检查图签、箭头标签及脚注。读数挤压时先缩短图签或拆页，并保留关系和单位。原图需回到附带论文核实。页间理由用于排版判断，核心关系应从屏幕读出。逐页口播另附。"]
     speech=[f"# {plan['paper']}｜逐页口播"]
     edges={e["to"]:e for e in plan["transition_contract"]["edges"]}
     elapsed=0
@@ -104,11 +111,25 @@ def build_text(plan,graph):
             bound=[f"- {role}"+(f"（{group}）" if group else "")+f"　{quote}"
                    for _,role,pid,quote,group in entries(plan["argument_map"]) if pid==p["id"]]
             if bound:prompts.append("**正文须能分辨的论证角色**\n\n"+"\n".join(bound))
+        for case in plan.get("casebook",[]):
+            example=case["pages"].get(p["id"])
+            if example:
+                prompts.append(f"**通则与算例**　{case['source_example']}　可见提示「{example['cue']}」。"+(f"补充理由：{case['gap']}　补充范围：{case['added']}" if case["origin"]!="paper" else "")+
+                               "　避免将实例值代替方法概念。")
+        design=plan.get("sentence_design") or {}
+        for row in design.get("patterns",[]):
+            if isinstance(row,list):
+                if row[0]==p["id"]:
+                    prompts.append(f"**语句范式**　{row[1]}／{row[2]}　"+" · ".join(row[3:]))
+                continue
+            if row["page"]==p["id"]:
+                slots=" · ".join(role+"＝"+design["vocabulary"][key]["forms"][0] for role,key in row["slots"].items())
+                prompts.append(f"**语句范式**　{row['unit']}／{row['kind']}　{slots}。省略的角色须能从同图的端点或标题读出。")
         if p.get("incoming"):
             e=edges[p["id"]]
             prompts.extend([f"**承接上页**　{p['incoming']['reason']}",
                     f"前页留下「{e['before']}」。本页让听众看到「{e['after']}」。"])
-        prompts.extend([f"**组件与排布**　{p.get('layout') or LAYOUT.get(p.get('relation'),'按以下阅读顺序组织组件。')}",
+        prompts.extend([f"**组件与关系**　{p.get('layout') or p.get('relation','')}。版式由制作层按本页内容选择，相同角色允许用自然句、图注或分支标题表达。",
             "\n".join(f"{n}. {b['anchor']}" for n,b in enumerate(p["blocks"],1))])
         for edge in p.get("component_edges",[]):
             prompts.append(f"组件{edge['from']+1}到组件{edge['to']+1}采用{edge['type']}关系。{edge['reason']}")
@@ -123,8 +144,14 @@ def build_text(plan,graph):
             if ev["page"]==p["id"]:
                 prompts.append(f"**证据如何呈现**　{ev['criterion']}。{ev['result']}　**范围**　{ev['limit']}　**来源**　{ev['source']}")
         prompts.append(f"**来源定位**　{p['source']}")
+        if p.get("provenance"):
+            from provenance import lines
+            prompts.extend(["**屏显出处**　"+p["provenance"]["legend"],"**逐项出处（备注及独立稿）**","\n\n".join(lines(p))])
         elapsed+=p["seconds"]
         speech.extend([f"{title}（{p['seconds']}秒）",p["script"]])
+        if p.get("provenance"):
+            from provenance import speech_sources
+            speech.extend([p["provenance"]["legend"],"\n\n".join(speech_sources(p))])
     speech.insert(1,f"预计合计{int(elapsed)//60}分{int(elapsed)%60}秒。")
     return {"四问.md":frames,"逐页制作提示.md":prompts,"逐页口播.md":speech}
 

@@ -5,7 +5,7 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/"ppt-prestep/scripts"))
+sys.path.insert(0,str(ROOT/"logical-ppt/scripts"))
 from pptlogic import compile_program, evaluate
 from content_graph import graph_screen
 from review_alignment import align

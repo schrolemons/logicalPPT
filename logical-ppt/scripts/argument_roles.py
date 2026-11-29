@@ -87,7 +87,10 @@ def check(mapping, graph, display):
             continue
         cues = CUES.get(role)
         if cues:
-            hits = [i for i in hits if has_cue(lines, i, cues)]
+            # A substantive sentence or a diagram caption may carry its role naturally.
+            # An explicit section-heading prefix alone still cannot attest a body role.
+            hits = [i for i in hits if has_cue(lines,i,cues) or not any(
+                lines[i].startswith(norm(s)+sep) for s in SECTIONS for sep in ("|",":","·"))]
             if not hits:
                 problems.append(f"ARG_CUE: {name} {page}「{quote}」需要相邻小标题或句首角色提示，可用「{cues[0]}」。")
                 continue
@@ -124,8 +127,8 @@ def check(mapping, graph, display):
                 earlier = [old for start, _, old in branch["技术挑战"] if start <= loc]
                 if not earlier:
                     problems.append(f"ARG_ORDER: {page}「{group}」的解法出现在对应挑战之前。")
-                elif norm(group) not in norm(quote) or not any(norm(group) in norm(old) for old in earlier):
-                    problems.append(f"ARG_PAIR: {page}挑战与解法须各自指明同一项具体困难「{group}」。")
+                # The route ID pairs these quotes. The method-branch checks additionally
+                # verify the concrete factor and outcome on the subsequent detail page.
     return list(dict.fromkeys(problems))
 
 

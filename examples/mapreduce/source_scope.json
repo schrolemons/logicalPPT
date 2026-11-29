@@ -27,7 +27,12 @@
         "page": 5,
         "section": "§3.4",
         "quote": "Network bandwidth is a relatively scarce resource",
-        "factor": "带宽"
+        "factor": "局部合并",
+        "effect": "节省网络带宽",
+        "prerequisites": [
+          "输入副本",
+          "局部合并"
+        ]
       },
       "工作进程失效": {
         "page": 4,
@@ -42,7 +47,7 @@
         "quote": "the master schedules backup executions",
         "factor": "备用执行",
         "effect": "提交结果",
-        "cue": "仍存活但慢时"
+        "cue": "仍存活但进展缓慢"
       }
     }
   },

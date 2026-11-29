@@ -4,6 +4,11 @@ from transition_screen import contains, norm, string
 FORMS = {"original", "flow", "sequence", "graph", "comparison", "chart"}
 
 
+def forms(visual):
+    raw=visual.get("form")
+    return raw if isinstance(raw,list) else [raw]
+
+
 def figure_atoms(review, pages, topology):
     library = review.get("atoms")
     gaps = review.get("gaps", {})
@@ -55,7 +60,7 @@ def visual_plan(plan):
         visual = pages.get(pid, {}).get("visual")
         if not isinstance(visual, dict) or not all(isinstance(visual.get(k), str) and visual[k].strip() for k in ("purpose", "trace")):
             errors.append(f"FIG_READING: {pid}需在visual.purpose写明读图任务，在trace交代顺图能读出的关系。")
-        elif not string(visual.get("form")) or visual["form"] not in FORMS:
+        elif not forms(visual) or not all(string(f) and f in FORMS for f in forms(visual)):
             errors.append(f"FIG_FORM: {pid}需为读图任务选择图形类型form，可选{', '.join(sorted(FORMS))}。")
     if not (planned & assigned(plan, "Q4", "结果")):
         errors.append("FIG_RESULT_PLAN: 请在至少一页主要结果正文登记图表及其读法。")
@@ -110,12 +115,12 @@ def coverage(plan, pages, slide_numbers, pdf_hash=None):
     for page in plan["pages"]:
         if not page.get("visual"):
             continue
-        pid, form = page["id"],page["visual"]["form"]
+        pid, options = page["id"],forms(page["visual"])
         row = witnesses.get(pid,{})
         actual = {d["kind"] for d in row.get("diagrams",[])} | {f["kind"] for f in row.get("figures",[])}
         actual.update(k for k in ("comparison","chart") if row.get(k+"s"))
-        if form not in actual:
-            errors.append(f"FIG_FORM: {pid}应以{form}呈现已登记的关系，实际证据类型为{sorted(actual)}。")
+        if actual.isdisjoint(options):
+            errors.append(f"FIG_FORM: {pid}应使用能表达相应关系的图形{options}，实际证据类型为{sorted(actual)}。")
     if not any(illustrated(pid) for pid in assigned(plan, "Q4", "结果")):
         errors.append("FIG_RESULT: 请在Q4实际呈现主要结果的页上核验关键图表。理论结果可用推导图或同一计数口径的对照表。")
     return errors

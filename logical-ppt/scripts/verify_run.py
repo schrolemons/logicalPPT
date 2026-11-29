@@ -59,7 +59,7 @@ def relationships(z, owner):
     part=posixpath.join(folder,"_rels",name+".rels")
     return [] if part not in z.namelist() else list(ET.fromstring(z.read(part)))
 
-def presentations_notes(path):
+def presentations_notes(path, include_sources=False):
     output=[]
     with ZipFile(path) as z:
         pres="ppt/presentation.xml"
@@ -76,7 +76,7 @@ def presentations_notes(path):
                     if ph is None or ph.get("type")!="body":continue
                     for par in shape.findall(".//{*}p"):
                         val="".join(t.text or "" for t in par.findall(".//{*}t")).strip()
-                        if val.startswith(("[补充备查]","[Sources]","[来源]")):break
+                        if not include_sources and val.startswith(("[补充备查]","[Sources]","[来源]")):break
                         lines.append(val)
             output.append(normal("".join(lines)))
     return output
@@ -86,6 +86,7 @@ def speech(plan,pptx,docx):
         root=ET.fromstring(z.read("word/document.xml"))
         doc=normal("".join(t.text or "" for t in root.findall(".//{*}t")))
     notes=presentations_notes(pptx)
+    all_notes=presentations_notes(pptx,True) if any(p.get("provenance") for p in plan["pages"]) else []
     errors=[];cursor=0
     for i,page in enumerate(plan["pages"]):
         script=normal(page.get("script",""))
@@ -97,6 +98,14 @@ def speech(plan,pptx,docx):
         index=doc.find(script,heading+len(normal(page["title"]))) if heading>=0 else -1
         if index<0:errors.append(f"DOCX: {page['id']} 独立稿中缺少有序标题或正文")
         else:cursor=index+len(script)
+        if page.get("provenance"):
+            from provenance import lines,speech_sources
+            if i>=len(all_notes) or any(normal(line) not in all_notes[i] for line in lines(page)):
+                errors.append(f"ORIGIN_NOTES: {page['id']}备注缺少逐项来源或来源与底稿不符。")
+            end = doc.find(normal(plan["pages"][i+1]["title"]),cursor) if i+1<len(plan["pages"]) else len(doc)
+            section = doc[heading:end if end>=0 else len(doc)]
+            if index<0 or any(normal(line) not in section for line in [page["provenance"]["legend"],*speech_sources(page)]):
+                errors.append(f"ORIGIN_SCRIPT: {page['id']}独立稿需在对应小节注明本页出处及各句的归属。")
     return errors
 
 def save(path, data):
@@ -117,7 +126,9 @@ def main():
     ap.add_argument("--source-scope",type=Path,help="独立于底稿冻结的原文范围清单，默认同目录source_scope.json")
     ap.add_argument("--paper",type=Path,help="核对清单原文短引的主论文，默认同目录paper.pdf或图形清单绑定的PDF")
     ap.add_argument("--visual-manifest",type=Path,help="实际放映中的论文插图、图形关系及阶段位置；默认查找底稿同目录的visuals.json")
+    ap.add_argument("--geometry",type=Path,help="可选，渲染器测得并绑定当前PPTX指纹的文本范围")
     a=ap.parse_args()
+    if a.geometry and not a.pptx:ap.error("--geometry需同时提供成品PPTX和DOCX")
     if bool(a.docx)!=bool(a.pptx):
         ap.error("成品检查需同时提供PPTX与DOCX；纯底稿检查省略两者。")
     inputs=[a.plan,a.profile,*sorted((ROOT/"scripts").rglob("*.py"))]
@@ -143,7 +154,8 @@ def main():
                                     inputs.append(dependency)
             except (AttributeError, OSError, TypeError, ValueError):
                 pass  # The figure checker will report the malformed manifest in the receipt.
-    if a.pptx:inputs.extend([a.pptx,a.docx])
+    if a.pptx:inputs.extend([a.pptx,a.docx,ROOT/"scripts/measure_projection.ps1"])
+    if a.geometry:inputs.append(a.geometry)
     if a.receipt.resolve() in [x.resolve() for x in inputs] or (a.graph and a.graph.resolve() in [x.resolve() for x in inputs+[a.receipt]]):
         ap.error("回执、依赖图和输入须使用不同路径")
     record={"time_utc":datetime.now(timezone.utc).isoformat(),"mode":"release" if a.pptx else "storyboard","hashes":{},"stages":[]}
@@ -219,6 +231,13 @@ def main():
             stage("实际投影",lambda:validate(plan,rules,visible_slides(a.pptx)))
             transitions("转场成品屏显",a.pptx)
             stage("双稿同步",lambda:speech(plan,a.pptx,a.docx))
+            if full:
+                from readability import verify as verify_readability
+                record["readability"]=verify_readability(a.pptx,len(plan["pages"]),a.geometry)
+                if record["readability"]["errors"]:
+                    stage("投影可读性",lambda:record["readability"]["errors"])
+                print("投影可读性 | "+record["readability"]["status"],*record["readability"]["review"][:3],sep=" | ")
+
             if needed or a.visual_manifest or visual.is_file():
                 pdf_hash = read(snapshot).get("pdf_sha256") if needed and snapshot.is_file() else None
                 record["visual_evidence"] = verify_method_figure(plan, a.pptx, visual, require_coverage=needed, pdf_hash=pdf_hash)
@@ -237,6 +256,9 @@ def main():
     except Exception as exc:
         record["stages"].append({"name":"读取输入","status":"failed","errors":[str(exc)]})
     record["passed"]=all(s["status"]=="passed" for s in record["stages"])
+    if a.pptx and "readability" in record:
+        state=record["readability"]["status"]
+        record["delivery_status"]="failed" if not record["passed"] else state
     save(a.receipt,record)
     for s in record["stages"]:print(s["name"],s["status"],*s["errors"][:4],sep=" | ")
     for k in ("numeric_ranges","comparison_targets","evidence_scope"):

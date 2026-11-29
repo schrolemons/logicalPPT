@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILL = ROOT / "ppt-prestep"
+SKILL = ROOT / "logical-ppt"
 
 
 def python(script, *args):
@@ -20,6 +20,7 @@ def test():
         print(suite.name, flush=True)
         python(suite)
     python(ROOT / "tools/test_examples.py")
+    python(ROOT / "tools/test_authoring.py")
 
 
 def build(folder):
@@ -30,12 +31,12 @@ def build(folder):
     with TemporaryDirectory(dir=folder) as temporary:
         staging = Path(temporary)
         build_assets(staging)
-        for name in ("ppt_prestep.skill", "pptlogic-rules.vsix", "pptlogic.pyz", "SHA256SUMS"):
+        for name in ("logicalPPT.skill", "pptlogic-rules.vsix", "pptlogic.pyz", "SHA256SUMS"):
             (staging / name).replace(folder / name)
 
 
 def build_assets(folder):
-    package = folder / "ppt_prestep.skill"
+    package = folder / "logicalPPT.skill"
     with ZipFile(package, "w") as archive:
         for path in sorted(SKILL.rglob("*"), key=lambda p: p.as_posix()):
             if not path.is_file() or "__pycache__" in path.parts or path.suffix in {".pyc", ".pyo"}:

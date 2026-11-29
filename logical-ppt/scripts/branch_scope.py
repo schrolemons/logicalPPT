@@ -114,6 +114,106 @@ def audit(inventory, groups, argument_map, graph, display, required):
     return {"status":"failed" if errors else "passed","errors":errors,"witnesses":rows}
 
 
+def reverse_methods(inventory, groups, mapping, graph, display, support=None):
+    """Start at the downstream method pages, independently of the declared challenges."""
+    if not isinstance(mapping,dict) or not isinstance(groups,dict) or not isinstance(inventory,dict):
+        return ["REVERSE_INPUT: 请先登记四问及原文分支。"]
+    errors, linked = [], set()
+    positions = {pid:i for i,pid in enumerate(display)}
+    q3 = mapping["Q3"]
+    roots = q3["解决方法"]
+    cases = {key for _,_,key in q3["技术挑战"]}
+    def visible(pid,quote):
+        return any(contains(line,quote) for line in display.get(pid,[]))
+    def reference(ref):
+        return isinstance(ref,list) and len(ref)==2 and all(string(s) for s in ref)
+    module_pages = {pid for pid,_ in q3["关键模块"]}
+    for axis,g in groups.items():
+        routes = g["branches"]
+        if not (g.get("kind")=="method" or any(b.get("challenge") for b in routes.values())):
+            continue
+        for member,b in routes.items():
+            pid = b["detail"][0]
+            names = b.get("challenge",[])
+            names = [names] if isinstance(names,str) else names
+            source = inventory.get(axis,{}).get(member,{})
+            if not isinstance(names,list) or not names or not all(string(n) and n in cases for n in names):
+                errors.append(f"REVERSE_METHOD: {pid}展开「{member}」，上位正文须说明对应困难和处理方法。目录或页底提名不足以充当解释。")
+                continue
+            linked.add(pid)
+            factors = source.get("prerequisites",[])
+            if not isinstance(factors,list) or not all(string(f) for f in factors):
+                errors.append(f"REVERSE_FACTOR: {axis}/{member}.prerequisites需列出后文依赖的因素。")
+                continue
+            for factor in factors:
+                above = [(p,q) for p,q,k in roots if k in names and contains(q,factor) and visible(p,q)]
+                def earlier(p,q):
+                    if p != pid:
+                        return positions.get(p,float("inf")) < positions.get(pid,-1)
+                    lines = display.get(pid,[])
+                    start = next((i for i,line in enumerate(lines) if contains(line,q)),len(lines))
+                    finish = next((i for i,line in enumerate(lines) if contains(line,b["detail"][1])),-1)
+                    return start<finish
+                if not any(earlier(p,q) for p,q in above) or not visible(pid,factor):
+                    errors.append(f"REVERSE_FACTOR: {pid}的「{member}」需在对应上位解法和本页正文都解释「{factor}」。")
+    q3pages = [p for p,row in graph["pages"].items() if row["role"]=="content" and "Q3" in row.get("frames",[])]
+    start = min((positions[p] for p in linked|module_pages if p in positions),default=len(display))
+    for pid in q3pages:
+        if positions.get(pid,-1)<start or pid in linked:
+            continue
+        proof = (support or {}).get(pid,{})
+        ref = proof.get("from") if isinstance(proof,dict) else None
+        if (reference(ref) and ref[0] in linked and positions[ref[0]]<positions[pid] and visible(*ref)
+            and string(proof.get("factor")) and contains(ref[1],proof["factor"])
+            and contains(proof.get("explanation"),proof["factor"]) and visible(pid,proof["explanation"])):
+            continue
+        errors.append(f"REVERSE_PAGE: Q3正文{pid}缺少回指。具体机制需连接到前面的困难与解法；证明或算例需登记其所解释的前页因素。")
+    return errors
+
+
+def factor_flow(pages, names, display):
+    """Match independently declared offers and needs in projected reading order."""
+    if not isinstance(names,dict) or not names:
+        return ["FACTOR_INVENTORY: 从各章分别登记需要交给后文的因素，以及后文实际依赖的因素。"]
+    errors, events = [], {}
+    for ordinal,page in enumerate(pages):
+        pid = page["id"]
+        io = page.get("factor_io") or {}
+        if not isinstance(io,dict) or set(io)-{"provides","requires"}:
+            return [f"FACTOR_SYNTAX: {pid}.factor_io含provides和requires两个可选映射。"]
+        for kind,group in io.items():
+            if not isinstance(group,dict):
+                return [f"FACTOR_SYNTAX: {pid}.{kind}须将因素ID映射到正文原句。"]
+            for key,quote in group.items():
+                words = names.get(key)
+                if not isinstance(words,list) or not words or not all(string(w) for w in words):
+                    errors.append(f"FACTOR_NAME: {pid}的{key}需在factor_names登记术语或等义说法。")
+                    continue
+                if not string(quote) or norm(quote) in {norm(w) for w in words} or not any(contains(quote,w) for w in words):
+                    errors.append(f"FACTOR_EXPLAIN: {pid}需给出说明{key}作用的完整正文，不得只列词名。")
+                    continue
+                matches = [(ordinal,i,norm(line).index(norm(quote))) for i,line in enumerate(display.get(pid,[])) if contains(line,quote)]
+                if not matches:
+                    errors.append(f"FACTOR_VISIBLE: {pid}.{kind}.{key}在投影中缺少「{quote}」。")
+                    continue
+                events.setdefault(key,[]).append((min(matches),kind,pid))
+    for key in names:
+        active = None
+        used = False
+        for _,kind,pid in sorted(events.get(key,[]),key=lambda item:(item[0],item[1]=="provides")):
+            if kind=="provides":
+                if active and not used:
+                    errors.append(f"FACTOR_UNUSED: {active}解释的{key}在下一次介绍前没有实际用途。")
+                active,used=pid,False
+            elif active is None:
+                errors.append(f"FACTOR_PREREQUISITE: {pid}用到了{key}，前文未给出对应解释。")
+            else:
+                used=True
+        if not active or not used:
+            errors.append(f"FACTOR_UNUSED: {key}缺少完整的前置解释与后续使用。")
+    return errors
+
+
 def overview_labels(pages, groups):
     """A declared overview relation must actually be represented by a checked group."""
     pairs = [(g["overview"], branch["detail"]) for g in (groups or {}).values()

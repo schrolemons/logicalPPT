@@ -1,5 +1,13 @@
 # 论文精读技能验收记录
 
+## v1.4.0　通则、语句范式和放映可读性
+
+对既有的MapReduce（19页）和Dijkstra（18页）实际PPTX与对应DOCX做回归。两份均通过原文范围、图表、投影、双稿同步、内容关系及PowerPoint字形测量。早期试运行先报出MapReduce窄节点的单字换行；把“理。”和断开的数对末尾加入同类检查后，在另一篇论文的目录和正文也找到了类似问题。终版回执两份均为passed。这是两篇已知论文的成品回归。
+
+通则可以写“分区编号（如P）”。将其改为孤立的“P”会触发EXAMPLE_LEAK。在不改图中文字的情况下交换上报端和接收端会触发SENTENCE_DIRECTION。删除上位挑战、丢失来源、引入未解释的简称、挪用上一版几何测量也有独立回归。自然句、带端点的图签和明确限定的简称有正例。其他项目可重跑`python tools/test_authoring.py`。
+
+按统一换行的字符数计算，技能入口从4488字符变为1608字符。以无额外空格的JSON计，两篇底稿的紧凑形式分别从60436缩到47460字符、从46290缩到36713字符；两份展开后与完整底稿及编译结果一致。字符数用来说明录入负担。尚未测量不同模型在固定额度下首次制作成功的概率。
+
 ## v1.3.0　关键原图、并列覆盖与先总后分
 
 用已有的19页MapReduce和18页Dijkstra课件复验。两份原论文的指纹、登记的原文短引、讲解分支、实际PPTX及对应DOCX均通过联合验收。MapReduce登记图1、图2和图3的三个子图，共5个图表原子，在3张幻灯片上引用6次。核验还覆盖词频流程图、挑战与解法的逐行对应、失效恢复图、末尾慢任务时序图。Dijkstra原文用文字给出两个算法，验收核对两个关键算法页上的带权图和结果页上的边记录对照。
@@ -55,8 +63,8 @@
 在仓库根目录运行。第一条检查预期通过。第二条命令预期以1退出，定位第15→16页。
 
 ~~~shell
-python -B ppt-prestep/scripts/pptlogic.py check evaluation/flash-attention/before.pptlogic --screen evaluation/flash-attention/before.screen.json --receipt before-machine.json
-python -B ppt-prestep/scripts/review_alignment.py evaluation/flash-attention/before.screen.json before-machine.json evaluation/flash-attention/before.reader.json before-alignment.json
+python -B logical-ppt/scripts/pptlogic.py check evaluation/flash-attention/before.pptlogic --screen evaluation/flash-attention/before.screen.json --receipt before-machine.json
+python -B logical-ppt/scripts/review_alignment.py evaluation/flash-attention/before.screen.json before-machine.json evaluation/flash-attention/before.reader.json before-alignment.json
 ~~~
 
 三个例子的最终底稿位于examples目录，独立屏显和读者原评位于evaluation目录。执行`python -B tools/test_examples.py`会用最终底稿编译规则，再读取冻结屏显复验，并逐次删除一条证据。10次变异均要求对应名称的论证断言失败。旧版一致性哈希的before.pptlogic来自只修订末页后的已编译底稿，针对冻结首稿重放时整份回执预期失败，逐页的转场结果仍可核对。

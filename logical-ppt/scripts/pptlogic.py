@@ -70,7 +70,8 @@ def compile_program(talk, profile=None):
         pid = p["id"]
         blocks = [selected(b, ("anchor", "alternatives", "defines", "uses")) for b in p["blocks"]]
         pages.append(dict(id=pid, title=p["title"], blocks=blocks, context=contract["contexts"][pid],
-                          questions=p["questions"],visual=p.get("visual")))
+                          questions=p["questions"],visual=p.get("visual"),provenance=p.get("provenance"),script=p.get("script",""),
+                          factor_io=p.get("factor_io",{})))
         for e in p.get("component_edges", []):
             clauses.append({"op": "before", "left": [pid, e["from"]], "right": [pid, e["to"]],
                             "relation": e["type"], "reason": e["reason"]})
@@ -103,6 +104,25 @@ def compile_program(talk, profile=None):
                          screens(talk["pages"]), graph["mode"]=="full" and resolved["decisions"]["argument.source_scope"]["value"])
     if scoped["errors"]:
         raise InputError("\n".join(scoped["errors"]))
+    from branch_scope import reverse_methods, factor_flow
+    from provenance import check as provenance_check
+    if graph["mode"]=="full":
+        extra = []
+        if resolved["decisions"]["argument.reverse_methods"]["value"]:
+            extra.extend(reverse_methods(talk.get("scope_inventory"),talk.get("branch_groups"),argument_map,graph,
+                                         screens(talk["pages"]),talk.get("method_support")))
+            extra.extend(factor_flow(talk["pages"],talk.get("factor_names"),screens(talk["pages"])))
+        if resolved["decisions"]["content.provenance"]["value"]:
+            extra.extend(error for page in talk["pages"] for error in provenance_check(page,graph["pages"][page["id"]]["role"]))
+        from sentence_patterns import check as check_sentences, parts
+        if resolved["decisions"]["content.sentence_patterns"]["value"]:
+            from example_scope import check as check_examples
+            extra.extend(check_sentences(talk["pages"],graph,talk.get("sentence_design"),screens(talk["pages"])))
+            extra.extend(check_examples(talk["pages"],talk.get("casebook"),screens(talk["pages"])))
+        if resolved["decisions"]["navigation.two_parts"]["value"]:
+            extra.extend(parts(graph))
+        if extra:
+            raise InputError("\n".join(extra))
     mislabeled = overview_labels(talk["pages"], talk.get("branch_groups"))
     if mislabeled:
         raise InputError("\n".join(mislabeled))
@@ -113,7 +133,8 @@ def compile_program(talk, profile=None):
         "language": VERSION, "argument_map": argument_map,
         "scope_inventory": talk.get("scope_inventory"), "branch_groups": talk.get("branch_groups"),
         "source_figures": deepcopy(talk.get("source_figures")), "visual_contract":1,
-        "content_graph": graph, "source_lines": rule_lines, "design": resolved["decisions"],
+        "content_graph": graph, "source_lines": rule_lines, "design": resolved["decisions"],"method_support":talk.get("method_support",{}),
+        "factor_names":talk.get("factor_names",{}), "sentence_design":talk.get("sentence_design"), "casebook":talk.get("casebook"),
         "framework": {q: {"answer": talk["answers"][q],
                           "pages": [p["id"] for p in talk["pages"] if q in p["questions"]]}
                       for q in QUESTIONS},
@@ -428,7 +449,7 @@ def build_bundle(target):
     """Distribute a standalone check runtime without installing the skill."""
     root = Path(__file__).resolve().parent
     sources = {"__main__.py": b"from pptlogic import bundle_main\nbundle_main()\n"}
-    for name in ("pptlogic", "content_graph", "logic_core", "transition_contract", "transition_screen", "verify_transitions", "argument_roles", "branch_scope", "visual_coverage"):
+    for name in ("pptlogic", "content_graph", "logic_core", "transition_contract", "transition_screen", "verify_transitions", "argument_roles", "branch_scope", "visual_coverage","provenance","sentence_patterns","example_scope"):
         filename = name + ".py"
         sources[filename] = (root / filename).read_bytes()
     sources["checks/__init__.py"] = b""
@@ -612,6 +633,33 @@ def evaluate(program, data, *, screen_doc=None, pptx=None, source=None, fuel=100
             path="branch_groups", message=message, hint="对照原文范围、总述和分支上的具体机制。"))
     if scoped["errors"] and content["status"] != "invalid":
         content.update(status="failed", passed=False)
+    from branch_scope import reverse_methods, factor_flow
+    from provenance import check as check_provenance
+    if content["mode"]=="full":
+        problems = []
+        settings = program.get("design",{})
+        if settings.get("argument.reverse_methods",{}).get("value") and not scoped["errors"] and not role_errors:
+            problems += reverse_methods(program.get("scope_inventory"),program.get("branch_groups"),mapping,
+                                        program["content_graph"],data,program.get("method_support"))
+            problems += factor_flow(program["pages"],program.get("factor_names"),data)
+        if settings.get("content.provenance",{}).get("value"):
+            for p in program["pages"]:
+                issues = check_provenance(p,program["content_graph"]["pages"][p["id"]]["role"])
+                problems.extend(issues)
+                if pptx and not issues and not present(data[p["id"]],p["provenance"]["legend"]):
+                    problems.append(f"ORIGIN_SCREEN: {p['id']}的实际投影缺少本页出处标识。")
+        from sentence_patterns import check as check_sentences, parts
+        if settings.get("content.sentence_patterns",{}).get("value"):
+            from example_scope import check as check_examples
+            problems += check_sentences(program["pages"],program["content_graph"],program.get("sentence_design"),data)
+            problems += check_examples(program["pages"],program.get("casebook"),data)
+        if settings.get("navigation.two_parts",{}).get("value"):
+            problems += parts(program["content_graph"])
+        for message in problems:
+            content["graph_issues"].append(dict(status="failed",code=message.split(":",1)[0],
+                path="paper_reading",message=message,hint="核对正文的前置解释与来源。"))
+        if problems and content["status"]!="invalid":
+            content.update(status="failed",passed=False)
     visual_claims = {"status":"unassessed", "artwork":"unassessed", "errors":[]}
     if (program.get("visual_contract")==1 and content["mode"]=="full"
         and program.get("design",{}).get("visual.method_figure",{}).get("value")):
