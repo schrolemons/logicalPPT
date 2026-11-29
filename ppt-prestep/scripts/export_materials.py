@@ -47,6 +47,7 @@ def build_text(plan,graph):
     prompts=[f"# {plan['paper']}｜逐页制作提示",
         f"请用{style}的可编辑学术版式制作。下列各页的屏显单元按阅读顺序列出。保持原文数据、单位、适用范围与图表编号。将组件之间的逻辑落实到位置、分栏、连线或共用坐标。原图需回到附带论文核实。页间理由用于排版判断，核心关系应从屏幕读出。逐页口播另附。"]
     speech=[f"# {plan['paper']}｜逐页口播"]
+    supplementary = []
     edges={e["to"]:e for e in plan["transition_contract"]["edges"]}
     elapsed=0
     for i,p in enumerate(plan["pages"],1):
@@ -71,6 +72,14 @@ def build_text(plan,graph):
                     f"前页留下「{e['before']}」。本页让听众看到「{e['after']}」。"])
         prompts.extend([f"**组件与排布**　{p.get('layout') or LAYOUT.get(p.get('relation'),'按以下阅读顺序组织组件。')}",
             "\n".join(f"{n}. {b['anchor']}" for n,b in enumerate(p["blocks"],1))])
+        for block in p["blocks"]:
+            note = block.get("attribution")
+            if note:
+                kind = {"paper": "原文", "external": "外部研究", "inference": "讲者推导"}[note["kind"]]
+                citation = f"**{kind}**　「{block['anchor']}」　{note['source']}，{note['locator']}。" + note.get("basis", "")
+                prompts.append(citation)
+                if note["kind"] != "paper":
+                    supplementary.append(f"- 第{i}页　{citation}")
         for edge in p.get("component_edges",[]):
             prompts.append(f"组件{edge['from']+1}到组件{edge['to']+1}采用{edge['type']}关系。{edge['reason']}")
         if topology["edges"]:
@@ -84,8 +93,11 @@ def build_text(plan,graph):
             if ev["page"]==p["id"]:
                 prompts.append(f"**证据如何呈现**　{ev['criterion']}。{ev['result']}　**范围**　{ev['limit']}　**来源**　{ev['source']}")
         prompts.append(f"**来源定位**　{p['source']}")
+        start = elapsed
         elapsed+=p["seconds"]
-        speech.extend([f"{title}（{p['seconds']}秒）",p["script"]])
+        speech.extend([f"{title}（{p['seconds']}秒，{start//60}:{start%60:02d}–{elapsed//60}:{elapsed%60:02d}）",p["script"]])
+    if supplementary:
+        frames.extend(["## 补充来源与推导", "\n".join(supplementary)])
     speech.insert(1,f"预计合计{int(elapsed)//60}分{int(elapsed)%60}秒。")
     return {"四问.md":frames,"逐页制作提示.md":prompts,"逐页口播.md":speech}
 
@@ -104,10 +116,6 @@ def run(cmd):
 
 def export(plan_path,destination):
     plan=read(plan_path)
-    choices=load_design(plan.get("design",{}))
-    duration=choices["talk.seconds"]
-    if duration["origin"]=="user" and plan.get("budget")!=duration["value"]:
-        raise ValueError(f"talk.seconds: 用户指定{duration['value']}秒，底稿预算为{plan.get('budget')}秒")
     if any(not isinstance(p.get("script"),str) or not p["script"].strip() for p in plan["pages"]):
         raise ValueError("缺少逐页讲稿，无法导出完整交接材料")
     if destination.exists():

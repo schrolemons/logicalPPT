@@ -29,6 +29,8 @@ def main():
     run("理由只出现在备注",lambda d:d["evidence"][0].update(reason_anchor="备注才有"),"REASON_ANCHOR")
     run("省略对照设置",lambda d:d["evidence"][0].pop("conditions"),"EVIDENCE")
     run("预算不一致",lambda d:d.update(budget=901),"TIME")
+    run("用户时长与自洽底稿不符",lambda d:d.update(design={"requirements":[{"id":"talk.seconds","request":"七秒","value":7}]}),"TIME")
+    run("外部补充缺少具体依据",lambda d:d["pages"][0]["blocks"][0].update(attribution={"kind":"external","source":"论文","locator":"§2"}),"ATTRIBUTION")
     # Distinguish a valid conceptual predecessor from an unrelated one.
     bridged=copy.deepcopy(seed)
     bridged["pages"][2]["handoffs"]=[{"from":"p1","term":"mod","precursor":"bits"}]
@@ -37,7 +39,7 @@ def main():
     wrong["pages"][2]["handoffs"][0]["precursor"]="prime"
     assert any(x.startswith("HANDOFF:") for x in validate(wrong,profile))
     assert any(x.startswith("VISIBLE:") for x in validate(seed,profile,[""]*4))
-    print("PASS: 2 domains, valid precursor, 13 negative controls")
+    print("PASS: 2 domains, valid precursor, 15 negative controls")
     reading={"label":"搬运量","value":2,"unit":"GB"}
     assert matches_reading("搬运量：2 GB，单次前向。",reading)
     for wrong in ("搬运量为2Gb。","搬运量为2GB/s。","搬运量为2 GB per token。","搬运量为2GBps。"):

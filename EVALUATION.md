@@ -38,3 +38,18 @@ python -B ppt-prestep/scripts/review_alignment.py evaluation/flash-attention/bef
 - 命名图框交换内容、JSON屏显交换组件、连接符反向、藏在不可见形状里的证据、读数GB和Gb互换、把GB/s错记为GB，均有负例。风险无法唯一定位时，回执保留需复核的原句。
 - 冻结考古首稿的区间矛盾仍被拦截，修订稿的“要缩小范围”不再被当作测得的结果。冻结物理论文中观察到的潜在对照对象错配仍产生复核提示，修订稿消除提示。过往跨领域材料保留于本地，公开仓库收录本轮基于公开计算机论文的例子。
 - 发布测试通过94项unittest用例，另运行两个过程式测试入口，其中包括实际发布验收的正反控制。VSIX在Node测试宿主中调用了扩展的真实提供器和本地Python进程。视觉布局、桌面编辑器交互及真实听众的理解不在这组自动测试的覆盖范围内。
+
+## 自定义时长、来源归属和实际交付
+
+新选Dean与Ghemawat的[MapReduce原文](https://research.google/pubs/mapreduce-simplified-data-processing-on-large-clusters/)，围绕备份任务准备两份限时节选。两份都从新构建的技能压缩包解压，在未安装第三方Python包的新虚拟环境导出交接材料并核验成品。研究与编稿由Codex完成；本轮用python-pptx与python-docx制作Office文件，以LibreOffice渲染检查。压缩包内可直接复跑[105秒底稿](ppt-prestep/examples/mapreduce-backup.json)。
+
+|排练预算|实际页数|讲解内容|成品验收|
+|---|---:|---|---|
+|60秒|2|尾部任务的备份机制和一次排序对照|逐页投影、备注、DOCX及交接包通过|
+|105秒|4|补充Reduce分区、百分比分母和后续Hadoop调度研究|逐页投影、备注、DOCX及交接包通过|
+
+原文图3(a,b)及§5.3–5.4给出891秒与1283秒。原文的44%以开启备份为分母；讲者计算的30.6%以关闭备份为分母。另读[Zaharia等的OSDI 2008论文](https://www.usenix.org/legacy/event/osdi08/tech/full_papers/zaharia/zaharia.pdf) §2–4，在第4页明确相关调度假设属于后续Hadoop研究。核验了这些引文及运算；来源字段的机器检查覆盖类型、出处、定位和推导依据，事实归属仍须读原文。
+
+基线版本会接受“用户要求480秒、底稿预算及页面总计均为900秒”的成品验收请求；新版在底稿检查阶段报告两项预算。另对新论文逐项移走口播底本、换入另一轮材料、改变目标时间、移走外部引文的节号、改写一页备注，五组负例均失败。三个已有的900秒完整报告（一致性哈希、FlashAttention、Seam Carving）均通过底稿回归。
+
+查看[可编辑PPTX](evaluation/mapreduce-backup/MapReduce.pptx)、[逐页讲稿](evaluation/mapreduce-backup/MapReduce.docx)和[投影PDF](evaluation/mapreduce-backup/MapReduce.pdf)。时长是编排预算；本轮没有真人计时或独立听众理解度数据。
