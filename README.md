@@ -51,7 +51,7 @@ python -B handoff/pptlogic.pyz check handoff/talk.pptlogic --screen handoff/scre
 制作好可编辑PPT和独立讲稿后，用同一份底稿复验两个文件。
 
 ~~~shell
-python -B ppt-prestep/scripts/verify_run.py examples/mapreduce/talk.json --pptx talk.pptx --docx speech.docx --receipt delivery.json
+python -B ppt-prestep/scripts/verify_run.py examples/mapreduce/talk.json --pptx talk.pptx --docx speech.docx --visual-manifest visuals.json --receipt delivery.json
 ~~~
 
 [MapReduce完整例子](examples/mapreduce/talk.json)在每个正文子项中登记了页码、屏显引文和论证分支。检查器会在导出底稿和核验PPTX时分别查找这些依据，见[角色、顺序和成对解法](ppt-prestep/references/visible-arguments.md)。[一致性哈希](examples/jump-hash/talk.json)、[FlashAttention](examples/flash-attention/talk.json)和[缝裁剪](examples/seam-carving/talk.json)保留发布时的底稿及冻结规则，供重放旧版转场试验。旧回执对新增的正文角色检查显示为未评估。另有素性判定算法的四页节选供快速试跑。
@@ -60,6 +60,7 @@ python -B ppt-prestep/scripts/verify_run.py examples/mapreduce/talk.json --pptx 
 
 - [技能入口与交付约定](ppt-prestep/SKILL.md)
 - [用户要求如何覆盖默认设计](ppt-prestep/references/design-brief.md)
+- [核心算法原图、流程图与实际放映核验](ppt-prestep/references/method-figures.md)，以及[MapReduce图例清单](examples/mapreduce/visuals.json)与[图算法重绘清单](examples/dijkstra/visuals.json)。复验例子时将对应论文保存为清单同目录的paper.pdf。MapReduce提供[六幅原图及子图的提取脚本](examples/mapreduce/extract_figures.py)，使用pypdfium2和Pillow读取本地PDF。将通过指纹核验的PNG置于清单旁。不同版本的渲染器可能生成不同字节，须核对原文后再登记新指纹。
 - [图算法的论证底稿](examples/dijkstra/talk.json)与[两条证明的前提和中间理由](examples/dijkstra/proof.pptl)
 - [PPTLogic规则、解释器与诊断](ppt-prestep/references/language.md)
 - [页内的节点与边](ppt-prestep/references/native-content.md)

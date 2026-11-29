@@ -14,6 +14,42 @@ from check_plan import ROOT, mermaid, normal, validate, visible_slides
 from transition_contract import replay
 from transition_screen import projected, read, screens
 from pptlogic import compile_program, evaluate
+from design_rules import load_design
+
+
+def visible_slide_numbers(deck):
+    """Return PowerPoint's physical slide numbers in the order shown to the audience."""
+    with ZipFile(deck) as package:
+        part = "ppt/presentation.xml"
+        links = {rel.get("Id"): rel.get("Target") for rel in relationships(package, part)}
+        slides = ET.fromstring(package.read(part)).findall(".//{*}sldId")
+        result = []
+        for number, slide in enumerate(slides, 1):
+            rid = next(value for key, value in slide.attrib.items() if key.endswith("}id"))
+            root = ET.fromstring(package.read(xml_target(part, links[rid])))
+            if root.get("show", "1").lower() not in ("0", "false", "off"):
+                result.append(number)
+    return result
+
+
+def verify_method_figure(plan, deck, manifest):
+    if manifest is None or not manifest.is_file():
+        message = "FIG_MANIFEST: 完整成品缺少方法图依据。将visuals.json放在底稿旁，或传入--visual-manifest。详见references/method-figures.md。"
+        return {"passed":False, "status":"unassessed", "errors":[message]}
+    from figure_evidence import verify
+    report = verify(manifest, deck)
+    if not report.get("passed"):
+        return report
+    # A crop from the results section cannot satisfy a promise to illustrate the core method.
+    inventory = read(manifest)
+    body = plan.get("content_graph", {}).get("pages", {})
+    method_pages = {i for i, page in zip(visible_slide_numbers(deck), plan["pages"])
+                    if body.get(page["id"], {}).get("role") == "content" and "Q3" in page["questions"]}
+    if not any(p["slide"] in method_pages and p.get("figures") for p in inventory["pages"]):
+        report["passed"] = False
+        report["status"] = "failed"
+        report["errors"].append("FIG_METHOD: 请把原图或有来源的重绘绑定在真正讲解核心方法的Q3正文。")
+    return report
 
 def hash_file(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -81,10 +117,27 @@ def main():
     ap.add_argument("--docx",type=Path)
     ap.add_argument("--receipt",type=Path,required=True)
     ap.add_argument("--graph",type=Path)
+    ap.add_argument("--visual-manifest",type=Path,help="实际放映中的论文插图、图形关系及阶段位置；默认查找底稿同目录的visuals.json")
     a=ap.parse_args()
     if bool(a.docx)!=bool(a.pptx):
         ap.error("成品检查需同时提供PPTX与DOCX；纯底稿检查省略两者。")
     inputs=[a.plan,a.profile,*sorted((ROOT/"scripts").rglob("*.py"))]
+    visual = a.visual_manifest or a.plan.with_name("visuals.json")
+    if a.pptx and (a.visual_manifest or visual.exists()):
+        if visual.resolve() in {p.resolve() for p in (a.receipt, a.graph) if p}:
+            ap.error("图形清单和输出文件须使用不同路径")
+        if visual.is_file():
+            inputs.append(visual)
+            try:
+                for entry in read(visual).get("pages", []):
+                    for figure in entry.get("figures", []):
+                        for key in ("pdf", "crop"):
+                            if isinstance(figure.get(key), str):
+                                dependency = (visual.parent / figure[key]).resolve()
+                                if dependency.is_file() and dependency not in inputs:
+                                    inputs.append(dependency)
+            except (AttributeError, OSError, TypeError, ValueError):
+                pass  # The figure checker will report the malformed manifest in the receipt.
     if a.pptx:inputs.extend([a.pptx,a.docx])
     if a.receipt.resolve() in [x.resolve() for x in inputs] or (a.graph and a.graph.resolve() in [x.resolve() for x in inputs+[a.receipt]]):
         ap.error("回执、依赖图和输入须使用不同路径")
@@ -134,6 +187,15 @@ def main():
             stage("实际投影",lambda:validate(plan,rules,visible_slides(a.pptx)))
             transitions("转场成品屏显",a.pptx)
             stage("双稿同步",lambda:speech(plan,a.pptx,a.docx))
+            full = plan.get("content_graph", {}).get("mode") == "full"
+            needed = full and load_design(plan.get("design", {}))["visual.method_figure"]["value"]
+            if needed or a.visual_manifest or visual.is_file():
+                record["visual_evidence"] = verify_method_figure(plan, a.pptx, visual)
+                result = record["visual_evidence"]
+                stage("核心插图与机制图", lambda: [] if result.get("passed") else
+                      (result.get("errors") or ["FIG_REVIEW: 核对方法插图、阶段标记与图中实体之间的连线。"]))
+        elif plan.get("content_graph", {}).get("mode") == "full":
+            record["visual_evidence"] = {"status":"unassessed", "reason":"免渲染底稿尚无真实投影可供验图。"}
         if "content_graph" in plan or "design" in plan or "source_lines" in plan:
             stage("内容规则与屏显复核",verify_program)
         else:

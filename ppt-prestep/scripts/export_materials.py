@@ -72,6 +72,10 @@ def build_text(plan,graph):
             prompts.append("**条目与展开页**　"+"、".join(f"{it['label']} → {it['page']}" for it in section["items"]))
         if topology.get("subtitle"):
             prompts.append(f"**定位小标题**　{topology['subtitle']}")
+        if p.get("visual"):
+            labels = {"purpose":"读图任务", "source":"核心插图来源", "stage":"阶段小标题", "trace":"顺图复述"}
+            prompts.extend(f"**{label}**　{markdown(p['visual'][field])}" for field, label in labels.items()
+                           if p["visual"].get(field))
         questions=[FRAME_NAMES[q] for q in p["questions"] if q in FRAME_NAMES]
         if questions:
             prompts.append("**对应阅读问题**　"+"、".join(questions))

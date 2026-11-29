@@ -1,0 +1,46 @@
+{
+  "pages": [
+    {
+      "slide": 11,
+      "title": "建树保留更短的接入边U–V",
+      "figures": [
+        {
+          "kind": "redraw",
+          "pdf": "paper.pdf",
+          "pdf_sha256": "ee0938a64a327cf6d60c25115ae98990417224408d9c062f09907a044e045ac0",
+          "page": 1,
+          "reference": "问题1步骤1、2",
+          "reason": "原论文用文字描述边的更新；该图用讲者构造的四节点带权图演示同一规则。"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "graph",
+          "entities": [
+            "P",
+            "U",
+            "V",
+            "Q"
+          ],
+          "edges": [
+            {
+              "from": "P",
+              "to": "U",
+              "label": "2"
+            },
+            {
+              "from": "P",
+              "to": "V",
+              "label": "3"
+            },
+            {
+              "from": "U",
+              "to": "Q",
+              "label": "6"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,341 @@
+{
+  "pages": [
+    {
+      "slide": 5,
+      "title": "同一个词的计数怎样相加",
+      "figures": [
+        {
+          "kind": "redraw",
+          "page": 2,
+          "reference": "§2.1",
+          "reason": "论文给出词频伪代码。自拟两份含「云」的文档，把三个中间记录与同键分组画为算例。",
+          "pdf": "paper.pdf",
+          "pdf_sha256": "9cfef3ef1b8fe1a1b66c7221f56c2eeca0b15d6608ea68b0c85a38bfbffd8ce5"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flow",
+          "entities": [
+            "文档甲",
+            "文档乙",
+            "Map甲",
+            "Map乙",
+            "运行库按键分组",
+            "用户Reduce"
+          ],
+          "edges": [
+            {
+              "from": "文档甲",
+              "to": "Map甲",
+              "label": "读文档甲"
+            },
+            {
+              "from": "文档乙",
+              "to": "Map乙",
+              "label": "读文档乙"
+            },
+            {
+              "from": "Map甲",
+              "to": "运行库按键分组",
+              "label": "两个(云,1)"
+            },
+            {
+              "from": "Map乙",
+              "to": "运行库按键分组",
+              "label": "一个(云,1)"
+            },
+            {
+              "from": "运行库按键分组",
+              "to": "用户Reduce",
+              "label": "(云,[1,1,1])"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slide": 6,
+      "title": "函数之间需要谁来搬运数据",
+      "figures": [
+        {
+          "kind": "redraw",
+          "page": 3,
+          "reference": "图1",
+          "reason": "把论文图1与词频示例组合，同一键走到不同Map机器各自保存的同一分区编号。",
+          "pdf": "paper.pdf",
+          "pdf_sha256": "9cfef3ef1b8fe1a1b66c7221f56c2eeca0b15d6608ea68b0c85a38bfbffd8ce5"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flow",
+          "entities": [
+            "Map工作进程甲",
+            "Map工作进程乙",
+            "主控进程",
+            "Reduce工作进程P",
+            "用户Reduce函数"
+          ],
+          "edges": [
+            {
+              "from": "Map工作进程甲",
+              "to": "Reduce工作进程P",
+              "label": "从甲取回两条记录"
+            },
+            {
+              "from": "Map工作进程乙",
+              "to": "Reduce工作进程P",
+              "label": "从乙取回一条记录"
+            },
+            {
+              "from": "主控进程",
+              "to": "Reduce工作进程P",
+              "label": "通知两份P的地址"
+            },
+            {
+              "from": "Reduce工作进程P",
+              "to": "用户Reduce函数",
+              "label": "调用时传入"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slide": 11,
+      "title": "一条记录经过哪些机器",
+      "stage": {
+        "text": "正常执行 · 按键归组",
+        "position": "top_right"
+      },
+      "figures": [
+        {
+          "kind": "original",
+          "page": 3,
+          "reference": "图1",
+          "crop": "figure1-full.png",
+          "crop_sha256": "d8bb92137ecb51b83e7e51bdb9936042cfd022e803219a0a5431edd220a74c47",
+          "min_area_fraction": 0.22,
+          "pdf": "paper.pdf",
+          "pdf_sha256": "9cfef3ef1b8fe1a1b66c7221f56c2eeca0b15d6608ea68b0c85a38bfbffd8ce5"
+        }
+      ]
+    },
+    {
+      "slide": 12,
+      "title": "搬运之前能省下哪些数据",
+      "stage": {
+        "text": "正常执行 · 减少搬运",
+        "position": "top_right"
+      },
+      "figures": [
+        {
+          "kind": "redraw",
+          "page": 6,
+          "reference": "§4.3",
+          "reason": "论文用正文解释输入本地化与可选局部合并，按词频实例分上下两行展示。",
+          "pdf": "paper.pdf",
+          "pdf_sha256": "9cfef3ef1b8fe1a1b66c7221f56c2eeca0b15d6608ea68b0c85a38bfbffd8ce5"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flow",
+          "entities": [
+            "文件系统",
+            "主控进程",
+            "从本地副本读取输入切片",
+            "原本要发送两个(云,1)",
+            "可选Combiner",
+            "Reduce工作进程"
+          ],
+          "edges": [
+            {
+              "from": "文件系统",
+              "to": "主控进程",
+              "label": "报告副本位置"
+            },
+            {
+              "from": "主控进程",
+              "to": "从本地副本读取输入切片",
+              "label": "就近分派Map"
+            },
+            {
+              "from": "原本要发送两个(云,1)",
+              "to": "可选Combiner",
+              "label": "本地部分求和"
+            },
+            {
+              "from": "可选Combiner",
+              "to": "Reduce工作进程",
+              "label": "跨机传输"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slide": 13,
+      "title": "工作进程失效后重算哪些任务",
+      "stage": {
+        "text": "异常执行 · 失效恢复",
+        "position": "top_right"
+      },
+      "figures": [
+        {
+          "kind": "redraw",
+          "page": 4,
+          "reference": "§3.3",
+          "reason": "故障恢复由正文描述，转为按参与者和消息方向排列的可编辑泳道。",
+          "pdf": "paper.pdf",
+          "pdf_sha256": "9cfef3ef1b8fe1a1b66c7221f56c2eeca0b15d6608ea68b0c85a38bfbffd8ce5"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "sequence",
+          "entities": [
+            "主控进程",
+            "新Map工作进程",
+            "可用输入副本",
+            "Reduce工作进程"
+          ],
+          "edges": [
+            {
+              "from": "主控进程",
+              "to": "新Map工作进程",
+              "label": "① 发现失联，重派原Map任务"
+            },
+            {
+              "from": "新Map工作进程",
+              "to": "可用输入副本",
+              "label": "② 请求原输入切片"
+            },
+            {
+              "from": "可用输入副本",
+              "to": "新Map工作进程",
+              "label": "③ 返回输入切片，Map重新分区写盘"
+            },
+            {
+              "from": "新Map工作进程",
+              "to": "主控进程",
+              "label": "④ 上报重建分区的新地址"
+            },
+            {
+              "from": "主控进程",
+              "to": "Reduce工作进程",
+              "label": "⑤ 将新地址通知尚未读取的Reduce"
+            },
+            {
+              "from": "Reduce工作进程",
+              "to": "新Map工作进程",
+              "label": "⑥ 按新地址请求分区"
+            },
+            {
+              "from": "新Map工作进程",
+              "to": "Reduce工作进程",
+              "label": "⑦ 直接返回重建的中间记录"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slide": 14,
+      "title": "在作业末尾给慢任务加一个副本",
+      "stage": {
+        "text": "异常执行 · 慢任务",
+        "position": "top_right"
+      },
+      "figures": [
+        {
+          "kind": "redraw",
+          "page": 6,
+          "reference": "§3.6",
+          "reason": "论文用文字说明备用执行，将同一任务的两份执行画在共享定性时间轴上。",
+          "pdf": "paper.pdf",
+          "pdf_sha256": "9cfef3ef1b8fe1a1b66c7221f56c2eeca0b15d6608ea68b0c85a38bfbffd8ce5"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "sequence",
+          "entities": [
+            "作业接近结束",
+            "第一份完成"
+          ],
+          "edges": [
+            {
+              "from": "作业接近结束",
+              "to": "第一份完成",
+              "label": "主控启动备用执行"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slide": 16,
+      "title": "搜索与排序的时间花在哪里",
+      "figures": [
+        {
+          "kind": "original",
+          "page": 8,
+          "reference": "图2",
+          "crop": "figure2.png",
+          "crop_sha256": "928e1bd9707270f62f58076c4a1f6e78a3d14c843b228e359b5c1ab8609ddb3c",
+          "min_area_fraction": 0.03,
+          "pdf": "paper.pdf",
+          "pdf_sha256": "9cfef3ef1b8fe1a1b66c7221f56c2eeca0b15d6608ea68b0c85a38bfbffd8ce5"
+        },
+        {
+          "kind": "original",
+          "page": 9,
+          "reference": "图3(a)",
+          "crop": "figure3a.png",
+          "crop_sha256": "016e7b0af597876d972cf36624ad9b1bfb0a45d668ae612064478ae8c8f7b908",
+          "min_area_fraction": 0.03,
+          "pdf": "paper.pdf",
+          "pdf_sha256": "9cfef3ef1b8fe1a1b66c7221f56c2eeca0b15d6608ea68b0c85a38bfbffd8ce5"
+        }
+      ]
+    },
+    {
+      "slide": 17,
+      "title": "两次改动分别多用了多少时间",
+      "figures": [
+        {
+          "kind": "original",
+          "page": 9,
+          "reference": "图3(a)",
+          "crop": "sort-normal-out.png",
+          "crop_sha256": "2fcf554b87275f049e88dc36e47d080bd95083e821d3bd2af9efca42328683da",
+          "min_area_fraction": 0.025,
+          "pdf": "paper.pdf",
+          "pdf_sha256": "9cfef3ef1b8fe1a1b66c7221f56c2eeca0b15d6608ea68b0c85a38bfbffd8ce5"
+        },
+        {
+          "kind": "original",
+          "page": 9,
+          "reference": "图3(b)",
+          "crop": "sort-no-backup-out.png",
+          "crop_sha256": "32a29982fd7609831dd66d138dd1d2abe8cbcf1eef3d891f14e72b0298ba1909",
+          "min_area_fraction": 0.025,
+          "pdf": "paper.pdf",
+          "pdf_sha256": "9cfef3ef1b8fe1a1b66c7221f56c2eeca0b15d6608ea68b0c85a38bfbffd8ce5"
+        },
+        {
+          "kind": "original",
+          "page": 9,
+          "reference": "图3(c)",
+          "crop": "sort-kill-in.png",
+          "crop_sha256": "68def5dd5b7077d0a1f2bf17eeb61ac1bed3a6ecca2fd1c89c4b5c8462cea24b",
+          "min_area_fraction": 0.025,
+          "pdf": "paper.pdf",
+          "pdf_sha256": "9cfef3ef1b8fe1a1b66c7221f56c2eeca0b15d6608ea68b0c85a38bfbffd8ce5"
+        }
+      ]
+    }
+  ]
+}
