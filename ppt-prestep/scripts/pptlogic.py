@@ -69,7 +69,8 @@ def compile_program(talk, profile=None):
     for p in talk["pages"]:
         pid = p["id"]
         blocks = [selected(b, ("anchor", "alternatives", "defines", "uses")) for b in p["blocks"]]
-        pages.append(dict(id=pid, title=p["title"], blocks=blocks, context=contract["contexts"][pid]))
+        pages.append(dict(id=pid, title=p["title"], blocks=blocks, context=contract["contexts"][pid],
+                          questions=p["questions"],visual=p.get("visual")))
         for e in p.get("component_edges", []):
             clauses.append({"op": "before", "left": [pid, e["from"]], "right": [pid, e["to"]],
                             "relation": e["type"], "reason": e["reason"]})
@@ -92,11 +93,26 @@ def compile_program(talk, profile=None):
     from argument_roles import screen_mapping
     argument_map = screen_mapping(talk,graph)
     resolved = resolve_rules(talk.get("design", {}), graph)
+    from visual_coverage import visual_plan
+    if graph["mode"]=="full" and resolved["decisions"]["visual.method_figure"]["value"]:
+        figure_issues = visual_plan(talk)
+        if figure_issues:
+            raise InputError("\n".join(figure_issues))
+    from branch_scope import audit as audit_scope, overview_labels
+    scoped = audit_scope(talk.get("scope_inventory"), talk.get("branch_groups"), argument_map, graph,
+                         screens(talk["pages"]), graph["mode"]=="full" and resolved["decisions"]["argument.source_scope"]["value"])
+    if scoped["errors"]:
+        raise InputError("\n".join(scoped["errors"]))
+    mislabeled = overview_labels(talk["pages"], talk.get("branch_groups"))
+    if mislabeled:
+        raise InputError("\n".join(mislabeled))
     rule_lines = [*source_lines(resolved["source_lines"], "design.source_lines"),
                   *source_lines(talk.get("source_lines", []), "talk.source_lines")]
     demand(any(line.strip() for line in rule_lines), "source_lines: program must contain content rules")
     program = {
         "language": VERSION, "argument_map": argument_map,
+        "scope_inventory": talk.get("scope_inventory"), "branch_groups": talk.get("branch_groups"),
+        "source_figures": deepcopy(talk.get("source_figures")), "visual_contract":1,
         "content_graph": graph, "source_lines": rule_lines, "design": resolved["decisions"],
         "framework": {q: {"answer": talk["answers"][q],
                           "pages": [p["id"] for p in talk["pages"] if q in p["questions"]]}
@@ -252,7 +268,7 @@ class Interpreter:
             self.ref(c.get("left"), where + ".left")
             self.ref(c.get("right"), where + ".right")
             if "relation" in c:
-                demand(c["relation"] in ("推进", "对比", "并列", "分层"), f"{where}: unknown relation")
+                demand(c["relation"] in ("推进", "对比", "并列", "分层", "先总后分"), f"{where}: unknown relation")
                 named(c.get("reason"), where + ".reason")
         elif top and op == "transition":
             for k in ("from", "to"):
@@ -412,7 +428,7 @@ def build_bundle(target):
     """Distribute a standalone check runtime without installing the skill."""
     root = Path(__file__).resolve().parent
     sources = {"__main__.py": b"from pptlogic import bundle_main\nbundle_main()\n"}
-    for name in ("pptlogic", "content_graph", "logic_core", "transition_contract", "transition_screen", "verify_transitions", "argument_roles"):
+    for name in ("pptlogic", "content_graph", "logic_core", "transition_contract", "transition_screen", "verify_transitions", "argument_roles", "branch_scope", "visual_coverage"):
         filename = name + ".py"
         sources[filename] = (root / filename).read_bytes()
     sources["checks/__init__.py"] = b""
@@ -587,11 +603,35 @@ def evaluate(program, data, *, screen_doc=None, pptx=None, source=None, fuel=100
         role_status = "failed"
         if content["status"] != "invalid":
             content.update(status="failed", passed=False)
+    from branch_scope import audit as audit_scope
+    scoped = audit_scope(program.get("scope_inventory"), program.get("branch_groups"), mapping,
+                         program.get("content_graph",{}), data,
+                         content["mode"]=="full" and program.get("design",{}).get("argument.source_scope",{}).get("value"))
+    for message in scoped["errors"]:
+        content["graph_issues"].append(dict(status="failed", code=message.split(":",1)[0],
+            path="branch_groups", message=message, hint="对照原文范围、总述和分支上的具体机制。"))
+    if scoped["errors"] and content["status"] != "invalid":
+        content.update(status="failed", passed=False)
+    visual_claims = {"status":"unassessed", "artwork":"unassessed", "errors":[]}
+    if (program.get("visual_contract")==1 and content["mode"]=="full"
+        and program.get("design",{}).get("visual.method_figure",{}).get("value")):
+        from visual_coverage import visual_plan
+        issues = visual_plan(program)
+        if not issues:
+            for fig in program["source_figures"]["selected"]:
+                if not present(data.get(fig["on"],[]),fig["claim"]):
+                    issues.append(f"FIG_CLAIM: {fig['on']}缺少{fig['atom']}支撑的正文「{fig['claim']}」。")
+        visual_claims.update(status="failed" if issues else "passed",errors=issues)
+        for message in issues:
+            content["graph_issues"].append(dict(status="failed",code=message.split(":",1)[0],
+                path="source_figures",message=message,hint="将原图ID绑定到对应正文，实物图另交给成品联合核验。"))
+        if issues and content["status"]!="invalid":
+            content.update(status="failed",passed=False)
     status = content["status"]
     if (errors or paper_failures) and status != "invalid":
         status = "failed"
     return dict(passed=status == "passed", status=status, checks=rows, content_logic=content,
-                   argument_roles={"status":role_status, "errors":role_errors, "witnesses":mapping},
+                   argument_roles={"status":role_status, "errors":role_errors, "witnesses":mapping}, branch_scope=scoped, figure_claims=visual_claims,
                    **paper_checks, range_warning_count=ranges["review_count"],
                    comparison_warning_count=comparisons["review_count"],
                    talk_contract={"status": ("failed" if errors else "passed") if scope == "all" else "unassessed",

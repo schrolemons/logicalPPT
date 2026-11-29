@@ -1,0 +1,79 @@
+{
+  "pdf_sha256": "9cfef3ef1b8fe1a1b66c7221f56c2eeca0b15d6608ea68b0c85a38bfbffd8ce5",
+  "axes": {
+    "运行库承担的两类工作": {
+      "正常执行": {
+        "page": 1,
+        "section": "摘要",
+        "quote": "managing the required inter-machine communication",
+        "factor": "拉取"
+      },
+      "异常执行": {
+        "page": 1,
+        "section": "摘要",
+        "quote": "handling machine failures",
+        "factor": "重建"
+      }
+    },
+    "执行条件与具体机制": {
+      "同键归组": {
+        "page": 1,
+        "section": "摘要",
+        "quote": "values associated with the same intermediate key",
+        "factor": "分区",
+        "effect": "按键归组"
+      },
+      "减少数据搬运": {
+        "page": 5,
+        "section": "§3.4",
+        "quote": "Network bandwidth is a relatively scarce resource",
+        "factor": "带宽"
+      },
+      "工作进程失效": {
+        "page": 4,
+        "section": "§3.3",
+        "quote": "Completed map tasks are re-executed on a failure",
+        "factor": "原Map任务",
+        "effect": "重建"
+      },
+      "末尾慢任务": {
+        "page": 6,
+        "section": "§3.6",
+        "quote": "the master schedules backup executions",
+        "factor": "备用执行",
+        "effect": "提交结果",
+        "cue": "仍存活但慢时"
+      }
+    }
+  },
+  "figures": {
+    "atoms": {
+      "execution": {
+        "page": 3,
+        "reference": "图1",
+        "role": "方法"
+      },
+      "grep_rate": {
+        "page": 8,
+        "reference": "图2",
+        "role": "结果"
+      },
+      "sort_normal": {
+        "page": 9,
+        "reference": "图3(a)",
+        "role": "结果"
+      },
+      "sort_no_backup": {
+        "page": 9,
+        "reference": "图3(b)",
+        "role": "结果"
+      },
+      "sort_failure": {
+        "page": 9,
+        "reference": "图3(c)",
+        "role": "结果"
+      }
+    },
+    "gaps": {}
+  }
+}

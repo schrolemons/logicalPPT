@@ -32,23 +32,20 @@ def visible_slide_numbers(deck):
     return result
 
 
-def verify_method_figure(plan, deck, manifest):
+def verify_method_figure(plan, deck, manifest, require_coverage=True, pdf_hash=None):
     if manifest is None or not manifest.is_file():
         message = "FIG_MANIFEST: 完整成品缺少方法图依据。将visuals.json放在底稿旁，或传入--visual-manifest。详见references/method-figures.md。"
         return {"passed":False, "status":"unassessed", "errors":[message]}
     from figure_evidence import verify
     report = verify(manifest, deck)
-    if not report.get("passed"):
+    if not report.get("passed") or not require_coverage:
         return report
-    # A crop from the results section cannot satisfy a promise to illustrate the core method.
-    inventory = read(manifest)
-    body = plan.get("content_graph", {}).get("pages", {})
-    method_pages = {i for i, page in zip(visible_slide_numbers(deck), plan["pages"])
-                    if body.get(page["id"], {}).get("role") == "content" and "Q3" in page["questions"]}
-    if not any(p["slide"] in method_pages and p.get("figures") for p in inventory["pages"]):
+    from visual_coverage import coverage
+    errors = coverage(plan, read(manifest)["pages"], visible_slide_numbers(deck), pdf_hash)
+    if errors:
         report["passed"] = False
         report["status"] = "failed"
-        report["errors"].append("FIG_METHOD: 请把原图或有来源的重绘绑定在真正讲解核心方法的Q3正文。")
+        report["errors"].extend(errors)
     return report
 
 def hash_file(path):
@@ -117,11 +114,19 @@ def main():
     ap.add_argument("--docx",type=Path)
     ap.add_argument("--receipt",type=Path,required=True)
     ap.add_argument("--graph",type=Path)
+    ap.add_argument("--source-scope",type=Path,help="独立于底稿冻结的原文范围清单，默认同目录source_scope.json")
+    ap.add_argument("--paper",type=Path,help="核对清单原文短引的主论文，默认同目录paper.pdf或图形清单绑定的PDF")
     ap.add_argument("--visual-manifest",type=Path,help="实际放映中的论文插图、图形关系及阶段位置；默认查找底稿同目录的visuals.json")
     a=ap.parse_args()
     if bool(a.docx)!=bool(a.pptx):
         ap.error("成品检查需同时提供PPTX与DOCX；纯底稿检查省略两者。")
     inputs=[a.plan,a.profile,*sorted((ROOT/"scripts").rglob("*.py"))]
+    snapshot = a.source_scope or a.plan.with_name("source_scope.json")
+    if snapshot.is_file():
+        inputs.append(snapshot)
+    paper = a.paper or a.plan.with_name("paper.pdf")
+    if paper.is_file():
+        inputs.append(paper)
     visual = a.visual_manifest or a.plan.with_name("visuals.json")
     if a.pptx and (a.visual_manifest or visual.exists()):
         if visual.resolve() in {p.resolve() for p in (a.receipt, a.graph) if p}:
@@ -183,14 +188,40 @@ def main():
         record["pages"]=len(plan["pages"])
         stage("论证底稿",lambda:validate(plan,rules))
         transitions("转场底稿屏显")
+        full = plan.get("content_graph", {}).get("mode") == "full"
+        settings = load_design(plan.get("design", {}))
+        needed = full and settings["visual.method_figure"]["value"]
+        scope_needed = full and settings["argument.source_scope"]["value"]
+        if scope_needed or needed:
+            from source_scope import extracted, quotes, verify_snapshot
+            def check_source():
+                if not snapshot.is_file():
+                    return ["SCOPE_FREEZE: 先按PDF登记独立的source_scope.json，可用--source-scope指定。"]
+                source = read(snapshot)
+                actual = paper if paper.is_file() else None
+                if a.paper and not actual:
+                    return [f"SCOPE_PDF: 无法读取指定的论文{a.paper}。"]
+                if not actual:
+                    actual = next((p for p in inputs if p.suffix.lower()==".pdf" and record["hashes"][str(p)]==source.get("pdf_sha256")),None)
+                if not actual and a.pptx:
+                    return ["SCOPE_PDF: 成品验收需提供当前论文核对原文引文。用--paper指定。"]
+                errors = verify_snapshot(plan,source,{record["hashes"][str(actual)]} if actual else set(),check_branches=scope_needed,check_figures=needed)
+                if scope_needed and actual and not errors:
+                    errors += quotes(source,extracted(actual))
+                record["source_scope"] = {"snapshot":str(snapshot),"pdf":str(actual) if actual else None,
+                                          "pdf_quotes":"failed" if errors else "passed" if actual else "unassessed"}
+                return errors
+            stage("原文研究范围",check_source)
+        if needed:
+            from visual_coverage import visual_plan
+            stage("论文选图与逐页读图任务",lambda:visual_plan(plan))
         if a.pptx:
             stage("实际投影",lambda:validate(plan,rules,visible_slides(a.pptx)))
             transitions("转场成品屏显",a.pptx)
             stage("双稿同步",lambda:speech(plan,a.pptx,a.docx))
-            full = plan.get("content_graph", {}).get("mode") == "full"
-            needed = full and load_design(plan.get("design", {}))["visual.method_figure"]["value"]
             if needed or a.visual_manifest or visual.is_file():
-                record["visual_evidence"] = verify_method_figure(plan, a.pptx, visual)
+                pdf_hash = read(snapshot).get("pdf_sha256") if needed and snapshot.is_file() else None
+                record["visual_evidence"] = verify_method_figure(plan, a.pptx, visual, require_coverage=needed, pdf_hash=pdf_hash)
                 result = record["visual_evidence"]
                 stage("核心插图与机制图", lambda: [] if result.get("passed") else
                       (result.get("errors") or ["FIG_REVIEW: 核对方法插图、阶段标记与图中实体之间的连线。"]))

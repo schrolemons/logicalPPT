@@ -1,0 +1,28 @@
+{
+  "pdf_sha256": "ee0938a64a327cf6d60c25115ae98990417224408d9c062f09907a044e045ac0",
+  "axes": {
+    "两种最优化目标": {
+      "建树": {
+        "page": 1,
+        "section": "Problem 1",
+        "quote": "Construct the tree of minimum total length",
+        "factor": "接入边",
+        "effect": "替换"
+      },
+      "找路": {
+        "page": 2,
+        "section": "Problem 2",
+        "quote": "Find the path of minimum total length",
+        "factor": "前驱",
+        "effect": "前驱仍是P"
+      }
+    }
+  },
+  "figures": {
+    "atoms": {},
+    "gaps": {
+      "方法": "原文第269至271页以集合和步骤给出算法，依原文用同一带权图演示。",
+      "结果": "第270至271页用段落比较边记录上界，讲解页把两个计数推导并排核对。"
+    }
+  }
+}

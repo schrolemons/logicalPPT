@@ -13,6 +13,56 @@ from transition_screen import InputError, digest, read, screens
 
 
 class PublishedCases(unittest.TestCase):
+    def test_source_inventory_survives_dropped_or_swapped_branches(self):
+        from branch_scope import audit, overview_labels
+        from source_scope import verify_snapshot, quotes
+        plan = read(ROOT/"examples/mapreduce/talk.json")
+        snapshot = read(ROOT/"examples/mapreduce/source_scope.json")
+        graph = compile_program(plan)["content_graph"]
+        display = screens(plan["pages"])
+        def replay(candidate):
+            return audit(candidate["scope_inventory"],candidate["branch_groups"],candidate["argument_map"],graph,display,True)["errors"]
+        self.assertEqual(replay(plan),[])
+        axis = "执行条件与具体机制"
+        damaged = deepcopy(plan)
+        del damaged["branch_groups"][axis]["branches"]["末尾慢任务"]
+        self.assertIn("SCOPE_COVERAGE",str(replay(damaged)))
+        del damaged["scope_inventory"][axis]["末尾慢任务"]
+        self.assertIn("SCOPE_FREEZE",str(verify_snapshot(damaged,snapshot,set())))
+        damaged = deepcopy(plan)
+        groups = damaged["branch_groups"][axis]["branches"]
+        a,b = groups["工作进程失效"],groups["末尾慢任务"]
+        a["challenge"],b["challenge"] = b["challenge"],a["challenge"]
+        self.assertIn("BRANCH_DERIVATION",str(replay(damaged)))
+        damaged = deepcopy(plan)
+        branch = damaged["branch_groups"][axis]["branches"]["工作进程失效"]
+        branch["trace"]["result"] = "先完成者提交结果"
+        self.assertIn("BRANCH_TRACE",str(replay(damaged)))
+        damaged = deepcopy(plan)
+        damaged["branch_groups"][axis]["overview"] = ["p14",plan["pages"][13]["blocks"][3]["anchor"]]
+        self.assertIn("BRANCH_ORDER",str(replay(damaged)))
+        self.assertTrue(overview_labels(plan["pages"],{}))
+        self.assertTrue(quotes(snapshot,["only an unrelated sentence"]))
+
+    def test_all_selected_figures_and_promised_forms_survive(self):
+        from visual_coverage import coverage
+        from source_scope import verify_snapshot
+        plan = read(ROOT/"examples/mapreduce/talk.json")
+        rows = read(ROOT/"examples/mapreduce/visuals.json")["pages"]
+        numbers = range(1,len(plan["pages"])+1)
+        self.assertEqual(coverage(plan,rows,numbers),[])
+        only_method = [r for r in rows if r["slide"]==11]
+        errors = coverage(plan,only_method,numbers)
+        self.assertTrue(all(any(e.startswith(k) for e in errors) for k in ("FIG_RESULT:","FIG_ORIGINAL:","FIG_FORM:")))
+        damaged = deepcopy(rows)
+        next(r for r in damaged if r["slide"]==13)["diagrams"][0]["kind"] = "graph"
+        self.assertIn("FIG_FORM: p13",str(coverage(plan,damaged,numbers)))
+        unbound = deepcopy(plan)
+        unbound["source_figures"]["selected"] = [s for s in unbound["source_figures"]["selected"] if s["atom"]!="sort_failure"]
+        self.assertIn("FIG_UNUSED: 原文的关键图sort_failure",str(coverage(unbound,rows,numbers)))
+        del unbound["source_figures"]["atoms"]["sort_failure"]
+        self.assertIn("FIG_FREEZE",str(verify_snapshot(unbound,read(ROOT/"examples/mapreduce/source_scope.json"),set(),check_figures=True)))
+
     def test_theory_case_keeps_the_reason_inside_each_proof(self):
         plan = read(ROOT / "examples/dijkstra/talk.json")
         program = compile_program(plan)

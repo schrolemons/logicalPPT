@@ -16,7 +16,8 @@ FRAME_NAMES={"Q1":"问题及其重要性","Q2":"已有工作的缺陷","Q3":"思
 LAYOUT={"并列":"用同等空间放置各项，共同的上位对象置于栏首。",
         "推进":"沿阅读方向排列步骤，把前一步的产物与用到该产物的下一步连起来。",
         "对比":"固定比较轴。将各对象放在同一组行列或对齐的图中。",
-        "分层":"分开总对象与组成部分，只连接有包含或依赖关系的节点。"}
+        "分层":"分开总对象与组成部分，只连接有包含或依赖关系的节点。",
+        "先总后分":"总述先标出目标、共同思路与分支；各分支沿用相应因素，呈现具体操作和结果。"}
 
 def markdown(value,depth=0):
     if isinstance(value,dict):
@@ -50,6 +51,12 @@ def build_text(plan,graph):
         if prereq:line+="　先理解"+"、".join(prereq)+"。"
         levels.setdefault(term["layer"],[]).append(line)
     for level,words in levels.items():frames.extend([f"### {level}","\n".join(words)])
+    figs = plan.get("source_figures") or {}
+    if figs.get("atoms"):
+        frames.append("## 论文图表原子")
+        for key,atom in figs["atoms"].items():
+            uses = [u["on"]+"　"+u["claim"] for u in figs["selected"] if u["atom"]==key]
+            frames.append(f"- {key}　PDF第{atom['page']}页{atom['reference']}（{atom['role']}）　"+"；".join(uses))
     if plan.get("source"):
         frames.extend(["## 论文",str(plan["source"])])
     choices=load_design(plan.get("design",{}))
@@ -62,6 +69,16 @@ def build_text(plan,graph):
     for i,p in enumerate(plan["pages"],1):
         title=f"## {i:02}　{p['title']}"
         prompts.extend([title,f"**本页要说明什么**　{p['claim']}"])
+        for axis,group in (plan.get("branch_groups") or {}).items():
+            top = group.get("overview")
+            if top and top[0]==p["id"]:
+                prompts.append(f"**先交代展开范围**　{axis}。本组将解释"+"、".join(group["branches"])+"。")
+            for member,item in group["branches"].items():
+                if item["detail"][0]==p["id"]:
+                    text = f"**本页解释的分支**　{axis}／{member}。"
+                    if item.get("challenge"):
+                        text += f"沿用上位解法的「{plan['scope_inventory'][axis][member]['factor']}」，解释怎样处理「{item['challenge']}」。"
+                    prompts.append(text)
         topology=graph["pages"][p["id"]]
         role_name={"cover":"封面","overview":"总目录","agenda":"章节分目录","content":"正文","conclusion":"结论"}[topology["role"]]
         prompts.append(f"**原生页面角色**　{role_name}")
@@ -72,8 +89,11 @@ def build_text(plan,graph):
             prompts.append("**条目与展开页**　"+"、".join(f"{it['label']} → {it['page']}" for it in section["items"]))
         if topology.get("subtitle"):
             prompts.append(f"**定位小标题**　{topology['subtitle']}")
+        for fig in plan.get("source_figures", {}).get("selected", []):
+            if fig["on"] == p["id"]:
+                prompts.append(f"**保留论文原图**　{fig['atom']}，PDF第{fig['page']}页{fig['reference']}。支撑「{fig['claim']}」。保留图例、标记与单位。")
         if p.get("visual"):
-            labels = {"purpose":"读图任务", "source":"核心插图来源", "stage":"阶段小标题", "trace":"顺图复述"}
+            labels = {"purpose":"读图任务", "form":"图形类型", "source":"核心插图来源", "stage":"阶段小标题", "trace":"顺图复述"}
             prompts.extend(f"**{label}**　{markdown(p['visual'][field])}" for field, label in labels.items()
                            if p["visual"].get(field))
         questions=[FRAME_NAMES[q] for q in p["questions"] if q in FRAME_NAMES]

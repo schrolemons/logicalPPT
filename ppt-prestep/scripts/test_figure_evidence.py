@@ -115,6 +115,30 @@ class VisualEvidence(unittest.TestCase):
         self.manifest.write_text(json.dumps({"pages":[self.row]}),encoding="utf8")
         return verify(self.manifest,self.deck)
 
+    def test_visible_matrix_requires_matching_geometry(self):
+        self.row["comparisons"]=[{"rows":[["A1","B1"],["A2","B2"]]}]
+        def cells(xs):
+            return self.nodes+"".join(textbox(101+i,t,x,y,120,40) for i,(t,x,y) in enumerate(
+                zip(("A1","B1","A2","B2"),xs,(200,200,260,260))))
+        self.assertTrue(self.audit(nodes=cells([50,350,50,350]))["passed"])
+        self.assertFalse(self.audit(nodes=cells([50,350,350,50]))["passed"])
+
+    def test_native_chart_checks_category_value_pairs(self):
+        from xml.etree import ElementTree as ET
+        spec={"series":"latency","points":[["A","4"],["B","8"]]}
+        node=ET.fromstring(f'<p:graphicFrame {NS}><a:graphic><a:graphicData><c:chart xmlns:c="chart" r:id="rChart"/></a:graphicData></a:graphic></p:graphicFrame>')
+        shape=figure_evidence.Shape(node,"1","Latency",(1,0,0,1,0,0),(0,0,.4,.5),[])
+        with ZipFile(self.deck,"w") as z:
+            z.writestr("ppt/slides/_rels/slide1.xml.rels",relationships(("rChart","chart","../charts/chart1.xml")))
+            def seq(a,b):
+                return f'<cache><pt idx="0"><v>{a}</v></pt><pt idx="1"><v>{b}</v></pt></cache>'
+            z.writestr("ppt/charts/chart1.xml",f'<chart><ser><tx><v>latency</v></tx><cat>{seq("A","B")}</cat><val>{seq(4,8)}</val></ser></chart>')
+        with ZipFile(self.deck) as z:
+            self.assertTrue(figure_evidence.chart_series(spec,[shape],z,"ppt/slides/slide1.xml")[0])
+            spec["points"].reverse()
+            spec["points"][0][1]="4"
+            self.assertFalse(figure_evidence.chart_series(spec,[shape],z,"ppt/slides/slide1.xml")[0])
+
     def test_real_geometry_and_slide_order(self):
         result = self.audit()
         self.assertTrue(result["passed"],result["errors"])

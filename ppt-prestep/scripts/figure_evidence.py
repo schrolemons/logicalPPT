@@ -375,6 +375,74 @@ def diagram(spec, shapes):
     return True, matched
 
 
+def comparison(spec, shapes):
+    rows = [array(r, "comparison row") for r in array(spec.get("rows"), "comparison.rows")]
+    if len(rows) < 2 or len(rows[0]) < 2 or any(len(row) != len(rows[0]) for row in rows):
+        raise InputError("comparison.rows needs a rectangular grid with at least two rows and two columns")
+    rows = [[norm(word(v, "cell text")) for v in row] for row in rows]
+    if len({tuple(row) for row in rows}) < 2 or len(set(zip(*rows))) < 2:
+        raise InputError("comparison.rows needs distinct rows and columns")
+    for shape in shapes:
+        table = shape.node.find(".//{*}tbl")
+        if table is None:
+            continue
+        if not all(0 <= xy <= 1 for corner in ((0,0),(0,1),(1,0),(1,1)) for xy in point(shape.matrix,*corner)):
+            continue
+        grid = [[norm("".join(text_lines(cell))) for cell in row.findall("{*}tc")] for row in table.findall("{*}tr")]
+        for top in range(len(grid) - len(rows) + 1):
+            for left in range(len(grid[top]) - len(rows[0]) + 1):
+                if all(grid[top+i][left:left+len(row)] == row for i, row in enumerate(rows)):
+                    return True, {"table": shape.name, "rows": len(rows), "columns": len(rows[0])}
+    # Editable text arranged as a matrix: each cell must be a different visible shape.
+    grid = []
+    seen = set()
+    for row in rows:
+        cells = []
+        for value in row:
+            matches = [s for s in shapes if s.matches(value)]
+            if len(matches) != 1 or matches[0].id in seen:
+                return False, f"comparison cell absent or ambiguous: {value}; use a native table for repeated cell text"
+            seen.add(matches[0].id)
+            cells.append(matches[0].box)
+        grid.append(cells)
+    for row in grid:
+        if max(b[1] for b in row) >= min(b[3] for b in row) or any(a[2] > b[0]+.005 for a,b in zip(row,row[1:])):
+            return False, "comparison row: cells must share a reading line and run left to right"
+    for col in zip(*grid):
+        if max(b[0] for b in col) >= min(b[2] for b in col) or any(a[3] > b[1]+.005 for a,b in zip(col,col[1:])):
+            return False, "comparison column: rows are reversed, overlap or have no common alignment"
+    return True, {"rows": len(rows), "columns": len(rows[0])}
+
+
+def chart_series(spec, shapes, archive, part):
+    name = word(spec.get("series"), "chart.series")
+    points = array(spec.get("points"), "chart.points")
+    if len(points) < 2 or any(not isinstance(p,list) or len(p)!=2 for p in points):
+        raise InputError("chart.points needs at least two [category, value] pairs from the same series")
+    expected = [(norm(word(p[0],"chart category")), word(p[1],"chart value")) for p in points]
+    if len({key for key,_ in expected}) != len(points):
+        raise InputError("chart.points needs distinct categories")
+    related = rels(archive,part)
+    def values(series, path):
+        return {pt.get("idx"): pt.findtext("{*}v","") for pt in series.findall(path+"/.//{*}pt")}
+    for shape in shapes:
+        ref = shape.node.find("{*}graphic/{*}graphicData/{*}chart")
+        if ref is None or (shape.box[2]-shape.box[0])*(shape.box[3]-shape.box[1]) < .03:
+            continue
+        target = related.get(attr(ref,"id"))
+        if not target or target[0] != "chart":
+            continue
+        for series in ET.fromstring(archive.read(target[1])).findall(".//{*}ser"):
+            if not any(norm(v.text or "") == norm(name) for v in series.findall("{*}tx/.//{*}v")):
+                continue
+            cats = values(series,"{*}cat") or values(series,"{*}xVal")
+            vals = values(series,"{*}val") or values(series,"{*}yVal")
+            pairs = {(norm(category), vals[i]) for i,category in cats.items() if i in vals}
+            if all(pair in pairs for pair in expected):
+                return True, {"chart":shape.name,"series":name,"points":expected}
+    return False, f"no displayed native chart matches series {name!r} and its category/value pairs"
+
+
 def citation_present(shapes, spec):
     def canonical(text):
         return re.sub(r"(?:figure|fig\.?|图)[.．]?(?=\d)", "图", norm(text))
@@ -534,7 +602,9 @@ def verify(manifest_path, pptx_path):
                     text_check("stage" if not position else "stage.top_right",word(stage.get("text"),"stage.text"),candidates)
                 diagrams = array(page.get("diagrams",[]),"diagrams")
                 figures = array(page.get("figures",[]),"figures")
-                if not diagrams and not figures and "stage" not in page:
+                comparisons = array(page.get("comparisons",[]),"comparisons")
+                charts = array(page.get("charts",[]),"charts")
+                if not any((diagrams,figures,comparisons,charts)) and "stage" not in page:
                     raise InputError(f"slide {number}: no stage, figure or diagram to check")
                 diagrams_ok = bool(diagrams)
                 for item in diagrams:
@@ -545,6 +615,12 @@ def verify(manifest_path, pptx_path):
                         ok, status, detail = False, "unassessed", str(error)
                     diagrams_ok &= ok
                     record(number,"diagram",status,detail)
+                for item in comparisons:
+                    ok, detail = comparison(obj(item,"comparison"),shapes)
+                    record(number,"comparison","passed" if ok else "failed",detail)
+                for item in charts:
+                    ok, detail = chart_series(obj(item,"chart"),shapes,archive,part)
+                    record(number,"chart","passed" if ok else "failed",detail)
                 for item in figures:
                     try:
                         status, detail = figure(obj(item,"figure"),manifest_path.parent,archive,part,shapes,diagrams_ok)

@@ -37,7 +37,78 @@
               "from": "U",
               "to": "Q",
               "label": "6"
+            },
+            {
+              "from": "U",
+              "to": "V",
+              "label": "2"
             }
+          ]
+        }
+      ]
+    },
+    {
+      "slide": 13,
+      "title": "找路保留直达V的P–V",
+      "figures": [
+        {
+          "kind": "redraw",
+          "pdf": "paper.pdf",
+          "pdf_sha256": "ee0938a64a327cf6d60c25115ae98990417224408d9c062f09907a044e045ac0",
+          "page": 2,
+          "reference": "pp.270–271",
+          "reason": "原文按文字给出距离更新，此处在讲解用四点图上比较两个候选值。",
+          "source_label": "270"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "graph",
+          "entities": [
+            "P",
+            "U",
+            "V",
+            "Q"
+          ],
+          "edges": [
+            {
+              "from": "P",
+              "to": "U",
+              "label": "2"
+            },
+            {
+              "from": "P",
+              "to": "V",
+              "label": "3"
+            },
+            {
+              "from": "U",
+              "to": "Q",
+              "label": "6"
+            },
+            {
+              "from": "U",
+              "to": "V",
+              "label": "2"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slide": 16,
+      "title": "一条临时受检边解释两项上界之差",
+      "comparisons": [
+        {
+          "rows": [
+            [
+              "≤ n",
+              "已选k−1条，加候选b条，再加受检1条。合计k+b≤n，即至多n条边记录。"
+            ],
+            [
+              "< n",
+              "已选k−1条，加候选b条。合计k−1+b≤n−1，所以少于n条边记录。"
+            ]
           ]
         }
       ]

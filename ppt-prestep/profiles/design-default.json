@@ -5,6 +5,7 @@
   "presentation.style": {"value":"faithful","purpose":"将内容交给指定的制作层。"},
   "talk.seconds": {"value":900,"purpose":"为正常组会预留约15分钟。"},
   "argument.visible_roles": {"value":true,"purpose":"完整报告将每个子问题绑定到正文，把技术挑战与解法配对。"},
-  "visual.method_figure": {"value":true,"purpose":"完整成品的关键方法配原论文图或有原文依据的算法机制图，并核验实际放映。"},
+  "argument.source_scope": {"value":true,"purpose":"先按原文登记研究范围，检查并列成员是否讲全、每个方法分支如何具体回应上位解法。"},
+  "visual.method_figure": {"value":true,"purpose":"完整成品保留已选论文原图，各关键模块用图表表达关系，主要结果配图表或推导对照；逐项核验实际放映。"},
   "argument.four_frames": {"template":"four_frames","purpose":"整场讲解回答四个核心阅读问题。"}
 }
