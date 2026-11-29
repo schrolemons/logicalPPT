@@ -53,3 +53,16 @@ python -B ppt-prestep/scripts/review_alignment.py evaluation/flash-attention/bef
 基线版本会接受“用户要求480秒、底稿预算及页面总计均为900秒”的成品验收请求；新版在底稿检查阶段报告两项预算。另对新论文逐项移走口播底本、换入另一轮材料、改变目标时间、移走外部引文的节号、改写一页备注，五组负例均失败。三个已有的900秒完整报告（一致性哈希、FlashAttention、Seam Carving）均通过底稿回归。
 
 查看[可编辑PPTX](evaluation/mapreduce-backup/MapReduce.pptx)、[逐页讲稿](evaluation/mapreduce-backup/MapReduce.docx)和[投影PDF](evaluation/mapreduce-backup/MapReduce.pdf)。时长是编排预算；本轮没有真人计时或独立听众理解度数据。
+
+## PPT输入的第二部分组件验收
+
+前述105秒四页讲稿作为本轮的内容PPT输入。从参考第二部分第11–24页提取14种可编辑骨架，按实际论证选用11、12、13、14、17、23、24，重排为七页。60秒版使用12、13、14、23，重排为四页。原始输入和输出页数可以不同，保持各自总时长。6张卡片组成的流程、同尺寸原生表格、并列面板、章节导航、图注及底部结论条均随页型继承。第六页使用2004年论文图3(a,b)的输出速率曲线，第七页使用Zaharia等2008年论文图3的异构集群排序图。下载本目录中的PPTX、DOCX及PDF可查看105秒的新版成品。
+
+用 [内容PPT](evaluation/mapreduce-backup/MapReduce-input.pptx) 与 [组件底稿](evaluation/mapreduce-backup/layout.json) 复现：
+
+~~~shell
+python ppt-prestep/scripts/reference_deck.py render evaluation/mapreduce-backup/MapReduce-input.pptx evaluation/mapreduce-backup/layout.json out.pptx --docx speech.docx
+python ppt-prestep/scripts/reference_deck.py check evaluation/mapreduce-backup/MapReduce-input.pptx evaluation/mapreduce-backup/layout.json out.pptx --docx speech.docx
+~~~
+
+两版均核对了实际文件中的组件、图片、表格、逐页备注及独立讲稿。使用适合中文的字体替代渲染为PDF，逐页核对可编辑文字均能在渲染页找到。另以移动表格的负例验证组件位置检查。此处测试的是制作结果与参考结构的对应关系，听众理解及实际口播用时仍需现场检验。

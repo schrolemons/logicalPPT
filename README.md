@@ -2,6 +2,8 @@
 
 从一篇论文PDF生成可复核的中文组会精读。默认面向了解相邻领域、第一次读本文的听众，时间约15分钟。内容底稿可以交给faithful等制作工具生成可编辑的PowerPoint和逐页口播稿，也可以停在免渲染的内容交接阶段。
 
+已有内容PPT时，可直接要求“用LeWM第二部分的组件结构重排这份PPT，保留实验数据和逐页讲稿”。技能包内置章节卡片、四段导航、对照表、流程节点和图表组合等14种页型。[PPT输入与组件复验](ppt-prestep/references/reference-ppt.md)
+
 ## 安装和使用
 
 从[GitHub Releases](https://github.com/schrolemons/ppt-prestep/releases)下载`ppt_prestep.skill`，按ZIP解压到Codex的`~/.codex/skills/`。解压后应能看到`~/.codex/skills/ppt-prestep/SKILL.md`。也可以直接把仓库中的`ppt-prestep`目录复制到同一位置。开始一轮新对话，提供论文PDF即可。
