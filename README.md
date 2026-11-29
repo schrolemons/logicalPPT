@@ -41,25 +41,26 @@
 
 ## 运行一个例子
 
-在克隆的仓库根目录执行。下例使用一致性哈希论文的完整20页底稿，直接生成逐页提示、讲稿、规则和屏显回执。输出目录使用尚未存在的路径。
+在克隆的仓库根目录执行。下例用MapReduce论文的完整底稿生成四问、逐页制作提示、讲稿、规则和屏显回执。输出目录使用尚未存在的路径。
 
 ~~~shell
-python -B ppt-prestep/scripts/export_materials.py examples/jump-hash/talk.json handoff
+python -B ppt-prestep/scripts/export_materials.py examples/mapreduce/talk.json handoff
 python -B handoff/pptlogic.pyz check handoff/talk.pptlogic --screen handoff/screen.json --receipt screen-receipt.json
 ~~~
 
 制作好可编辑PPT和独立讲稿后，用同一份底稿复验两个文件。
 
 ~~~shell
-python -B ppt-prestep/scripts/verify_run.py examples/jump-hash/talk.json --pptx talk.pptx --docx speech.docx --receipt delivery.json
+python -B ppt-prestep/scripts/verify_run.py examples/mapreduce/talk.json --pptx talk.pptx --docx speech.docx --receipt delivery.json
 ~~~
 
-其他完整例子包括[FlashAttention](examples/flash-attention/talk.json)和[用于图像缩放的缝裁剪](examples/seam-carving/talk.json)。库中另有素性判定算法的四页节选，可用于快速修改和试跑一条规则。
+[MapReduce完整例子](examples/mapreduce/talk.json)在每个正文子项中登记了页码、屏显引文和论证分支。检查器会在导出底稿和核验PPTX时分别查找这些依据，见[角色、顺序和成对解法](ppt-prestep/references/visible-arguments.md)。[一致性哈希](examples/jump-hash/talk.json)、[FlashAttention](examples/flash-attention/talk.json)和[缝裁剪](examples/seam-carving/talk.json)保留发布时的底稿及冻结规则，供重放旧版转场试验。旧回执对新增的正文角色检查显示为未评估。另有素性判定算法的四页节选供快速试跑。
 
 `verify_run.py`的成品回执把真实放映页、备注和DOCX逐页对齐，列出规则失败的页面、引文和原因。具体的数值矛盾可使验收失败，含义不唯一的比较进入复读清单。论文结论是否得到原图支持、陌生读者能否接上翻页，需要分别回到论文和独立读者处检验。
 
 - [技能入口与交付约定](ppt-prestep/SKILL.md)
 - [用户要求如何覆盖默认设计](ppt-prestep/references/design-brief.md)
+- [图算法的论证底稿](examples/dijkstra/talk.json)与[两条证明的前提和中间理由](examples/dijkstra/proof.pptl)
 - [PPTLogic规则、解释器与诊断](ppt-prestep/references/language.md)
 - [页内的节点与边](ppt-prestep/references/native-content.md)
 - [相邻两页的交接](ppt-prestep/references/page-handover.md)

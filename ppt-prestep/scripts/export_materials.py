@@ -29,7 +29,17 @@ def markdown(value,depth=0):
 def build_text(plan,graph):
     frames=[f"# {plan['paper']}｜四个阅读问题"]
     for key,name in FRAME_NAMES.items():
-        frames.extend([f"## {name}",markdown(plan["answers"][key])])
+        answers = plan["answers"][key]
+        if key == "Q3" and plan.get("argument_map"):
+            solutions = plan["argument_map"]["Q3"]["解决方法"]
+            answers = {"一般思路": answers["广泛思路"], "技术挑战": answers["技术挑战"],
+                       "解决方法": {**({"方法说明": answers["解决方法"]} if answers.get("解决方法") else {}),
+                                    "过程总览": answers["方法总览"],
+                                    "逐项解法": [f"{group}（{page}）　{quote}" for page, quote, group in solutions],
+                                    "关键模块": answers["关键模块"]},
+                       **{k: v for k, v in answers.items()
+                          if k not in ("广泛思路", "技术挑战", "方法总览", "关键模块", "解决方法")}}
+        frames.extend([f"## {name}",markdown(answers)])
     frames.append("## 分层关键词")
     levels={}
     for term in plan["terms"].values():
@@ -65,6 +75,11 @@ def build_text(plan,graph):
         questions=[FRAME_NAMES[q] for q in p["questions"] if q in FRAME_NAMES]
         if questions:
             prompts.append("**对应阅读问题**　"+"、".join(questions))
+        if plan.get("argument_map"):
+            from argument_roles import entries
+            bound=[f"- {role}"+(f"（{group}）" if group else "")+f"　{quote}"
+                   for _,role,pid,quote,group in entries(plan["argument_map"]) if pid==p["id"]]
+            if bound:prompts.append("**正文须能分辨的论证角色**\n\n"+"\n".join(bound))
         if p.get("incoming"):
             e=edges[p["id"]]
             prompts.extend([f"**承接上页**　{p['incoming']['reason']}",

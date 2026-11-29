@@ -6,3 +6,8 @@
 (func 展开到证据 ((预告页 str) (承接页 str) (证据页 str) (承诺 str) (具体比较或演示目的 str) (结果 str)) bool
   (and (承接 预告页 承接页 承诺 具体比较或演示目的)
        (shown 证据页 结果)))
+
+; 三个位置可以落在同一页。三个引文由作者回到论文分别确定。
+(func 结论依据 ((前提页 str) (机制页 str) (结论页 str) (前提 str) (中间理由 str) (有限结论 str)) bool
+  (and (shown 前提页 前提)
+       (and (shown 机制页 中间理由) (shown 结论页 有限结论))))

@@ -89,12 +89,14 @@ def compile_program(talk, profile=None):
                         "why", "criterion", "conditions", "result", "source", "limit")),
                         "witness": witness, "witness_mode": "result" if direct else "excerpt"})
     graph = compile_graph(talk)
+    from argument_roles import screen_mapping
+    argument_map = screen_mapping(talk,graph)
     resolved = resolve_rules(talk.get("design", {}), graph)
     rule_lines = [*source_lines(resolved["source_lines"], "design.source_lines"),
                   *source_lines(talk.get("source_lines", []), "talk.source_lines")]
     demand(any(line.strip() for line in rule_lines), "source_lines: program must contain content rules")
     program = {
-        "language": VERSION,
+        "language": VERSION, "argument_map": argument_map,
         "content_graph": graph, "source_lines": rule_lines, "design": resolved["decisions"],
         "framework": {q: {"answer": talk["answers"][q],
                           "pages": [p["id"] for p in talk["pages"] if q in p["questions"]]}
@@ -410,7 +412,7 @@ def build_bundle(target):
     """Distribute a standalone check runtime without installing the skill."""
     root = Path(__file__).resolve().parent
     sources = {"__main__.py": b"from pptlogic import bundle_main\nbundle_main()\n"}
-    for name in ("pptlogic", "content_graph", "logic_core", "transition_contract", "transition_screen", "verify_transitions"):
+    for name in ("pptlogic", "content_graph", "logic_core", "transition_contract", "transition_screen", "verify_transitions", "argument_roles"):
         filename = name + ".py"
         sources[filename] = (root / filename).read_bytes()
     sources["checks/__init__.py"] = b""
@@ -569,10 +571,27 @@ def evaluate(program, data, *, screen_doc=None, pptx=None, source=None, fuel=100
     paper_failures = sum(result["contradiction_count"] for result in paper_checks.values())
     settings = argparse.Namespace(pptx=pptx, source=source, fuel=fuel)
     content = content_result(program, settings, screen_doc)
+    from argument_roles import check as check_roles
+    mapping = program.get("argument_map")
+    role_policy = program.get("design", {}).get("argument.visible_roles", {})
+    required = role_policy.get("value") and content["mode"] == "full"
+    if mapping is not None:
+        role_errors = check_roles(mapping, program["content_graph"], data)
+    else:
+        role_errors = ["ARG_MAP: 完整报告缺少声明的正文角色依据。"] if required else []
+    role_status = "unassessed" if mapping is None else "passed"
+    for message in role_errors:
+        content["graph_issues"].append(dict(status="failed", code=message.split(":", 1)[0],
+            path="argument_map", message=message, hint="核对实际小节正文的角色、原句和先后关系。"))
+    if role_errors:
+        role_status = "failed"
+        if content["status"] != "invalid":
+            content.update(status="failed", passed=False)
     status = content["status"]
     if (errors or paper_failures) and status != "invalid":
         status = "failed"
     return dict(passed=status == "passed", status=status, checks=rows, content_logic=content,
+                   argument_roles={"status":role_status, "errors":role_errors, "witnesses":mapping},
                    **paper_checks, range_warning_count=ranges["review_count"],
                    comparison_warning_count=comparisons["review_count"],
                    talk_contract={"status": ("failed" if errors else "passed") if scope == "all" else "unassessed",

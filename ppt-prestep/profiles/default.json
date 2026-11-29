@@ -34,6 +34,7 @@
     "problem_trace",
     "baseline_values",
     "range_roles",
-    "comparison_target"
+    "comparison_target",
+    "visible_arguments"
   ]
 }

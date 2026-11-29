@@ -7,11 +7,47 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"ppt-prestep/scripts"))
 from pptlogic import compile_program, evaluate
+from content_graph import graph_screen
 from review_alignment import align
-from transition_screen import digest, read, screens
+from transition_screen import InputError, digest, read, screens
 
 
 class PublishedCases(unittest.TestCase):
+    def test_theory_case_keeps_the_reason_inside_each_proof(self):
+        plan = read(ROOT / "examples/dijkstra/talk.json")
+        program = compile_program(plan)
+        clean = graph_screen(plan, program["content_graph"])
+        self.assertTrue(evaluate(program, screens(clean["pages"]), screen_doc=clean)["passed"])
+        for page, quote, name in (("p12", "已选边全在已定侧，跨界边f不可能已选", "交换不会撤回此前的选择"),
+                                  ("p14", "跨向Y的边已参与更新", "首次离开已定区域给出下界")):
+            damaged = deepcopy(clean)
+            for node in next(p for p in damaged["pages"] if p["id"] == page)["blocks"]:
+                node["anchor"] = node["anchor"].replace(quote, "……")
+            result = evaluate(program, screens(damaged["pages"]), screen_doc=damaged)
+            self.assertIn(name, [s["name"] for s in result["content_logic"]["statements"]
+                                 if s["status"] == "failed"])
+
+    def test_full_talk_and_missing_visible_argument(self):
+        plan = read(ROOT / "examples/mapreduce/talk.json")
+        program = compile_program(plan)
+        screen = graph_screen(plan, program["content_graph"])
+        checked = evaluate(program, screens(screen["pages"]), screen_doc=screen)
+        self.assertTrue(checked["passed"], checked["status"])
+        self.assertEqual(checked["argument_roles"]["status"], "passed")
+        for question, roles in (("Q1", ("领域问题", "本文问题", "重要性")),
+                                ("Q3", ("一般思路", "技术挑战", "解决方法"))):
+            for role in roles:
+                with self.subTest(question=question, role=role):
+                    page, quote, *_ = plan["argument_map"][question][role][0]
+                    damaged = deepcopy(screen)
+                    body = next(slide["blocks"] for slide in damaged["pages"] if slide["id"] == page)
+                    for block in body:
+                        block["anchor"] = block["anchor"].replace(quote, "……")
+                    result = evaluate(program, screens(damaged["pages"]), screen_doc=damaged)
+                    self.assertFalse(result["passed"])
+                    self.assertTrue(any(e.startswith(f"ARG_VISIBLE: {question}.{role}")
+                                        for e in result["argument_roles"]["errors"]))
+
     def test_paper_claims_and_mutations(self):
         cases = {
             "jump-hash": [
@@ -29,12 +65,15 @@ class PublishedCases(unittest.TestCase):
                 ("p17","每步增加上一步宽度的50%","分步扩展的分母")]}
         for name, mutations in cases.items():
             plan = read(ROOT/"examples"/name/"talk.json")
-            program = compile_program(plan)
             evidence_dir = ROOT / "evaluation" / name
+            with self.assertRaisesRegex(InputError, "ARG_MAP"):
+                compile_program(plan)
+            program = read(evidence_dir / "v1.0.pptlogic")
             frozen = evidence_dir / "screen.json"
             original = read(frozen)
             checked = evaluate(program,screens(original["pages"]),screen_doc=original)
             self.assertTrue(checked["passed"],name)
+            self.assertEqual(checked["argument_roles"]["status"], "unassessed")
             self.assertEqual(checked["evidence_scope"]["review_count"],0)
             receipt = {**checked, "format":"pptlogic-receipt/1", "scope":"all",
                        "input_kind":"screen", "input_sha256":digest(frozen)}
