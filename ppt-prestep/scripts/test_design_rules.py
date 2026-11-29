@@ -1,6 +1,4 @@
 import unittest
-import argparse
-from design_rules import parse_duration, with_duration
 from copy import deepcopy
 from content_graph import compile_graph,graph_screen,read_graph
 from test_content_graph import tiny
@@ -9,18 +7,6 @@ from transition_screen import InputError
 from logic_core import run
 
 class DesignTests(unittest.TestCase):
-    def test_duration_revisions(self):
-        original = {"requirements":[{"id":"navigation.agendas","value":False,"request":"共用目录"}]}
-        first = with_duration(original, parse_duration("8.5"))
-        self.assertEqual(load_design(first)["talk.seconds"]["value"], 510)
-        second = with_duration(first, parse_duration("1:05"))
-        self.assertEqual(load_design(second)["talk.seconds"]["value"], 65)
-        self.assertEqual(second["requirements"][0], original["requirements"][0])
-        self.assertEqual(len(second["requirements"]), 2)
-        for bad in ("-1", "0", "1:60", "0.001", "nan"):
-            with self.assertRaises(argparse.ArgumentTypeError):
-                parse_duration(bad)
-
     def test_user_suppresses_default_agenda_with_auditable_decision(self):
         plan=tiny()
         plan["pages"]=[p for p in plan["pages"] if p["id"]!="a"]

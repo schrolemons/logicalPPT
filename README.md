@@ -2,8 +2,6 @@
 
 从一篇论文PDF生成可复核的中文组会精读。默认面向了解相邻领域、第一次读本文的听众，时间约15分钟。内容底稿可以交给faithful等制作工具生成可编辑的PowerPoint和逐页口播稿，也可以停在免渲染的内容交接阶段。
 
-已有内容PPT时，可直接要求“用LeWM第二部分的组件结构重排这份PPT，保留实验数据和逐页讲稿”。技能包内置章节卡片、四段导航、对照表、流程节点和图表组合等14种页型。[PPT输入与组件复验](ppt-prestep/references/reference-ppt.md)
-
 ## 安装和使用
 
 从[GitHub Releases](https://github.com/schrolemons/ppt-prestep/releases)下载`ppt_prestep.skill`，按ZIP解压到Codex的`~/.codex/skills/`。解压后应能看到`~/.codex/skills/ppt-prestep/SKILL.md`。也可以直接把仓库中的`ppt-prestep`目录复制到同一位置。开始一轮新对话，提供论文PDF即可。
@@ -11,13 +9,6 @@
 > 用ppt-prestep把这篇论文做成15分钟的课题组精读，采用faithful风格，附逐页口播稿。
 
 > 用ppt-prestep读这篇论文，只交四问、逐页内容、口播稿和可复验的规则，免渲染。
-
-也可以说“把上一版改成8分30秒，保留关键实验”。编稿前在已安装的技能目录运行下列命令，可生成可编辑的设计；第二行沿用上一轮的其他要求。将对应的 `design.json` 放入底稿的 `design` 字段，按 `talk.seconds` 编排逐页内容并设置 `budget`。交付时，口播底本列出每页的排练起止时间。
-
-```sh
-python scripts/design_rules.py --duration 8:30 第一轮
-python scripts/design_rules.py 第一轮/design.json 第二轮 --duration 12
-```
 
 核心解释器使用Python标准库。开发和发布在Python 3.12下验证。离线VS Code扩展可从同一Release下载，在“Extensions: Install from VSIX…”中打开`pptlogic-rules.vsix`。核验扩展的开发测试还需要Node.js。
 
@@ -47,15 +38,6 @@ python scripts/design_rules.py 第一轮/design.json 第二轮 --duration 12
 ~~~
 
 函数检查前两页相邻，三段引文分别出现在预告页、对照设计页和结果页。删掉表11的稀疏读数，这条有名字的断言会失败。作者根据论文决定这组对照能回答什么；同一个函数可以换用其他论文的页码和引文。[函数源码](ppt-prestep/examples/bridge-obligations.pptl)
-
-## 安装包内的短报告试跑
-
-在解压后的技能目录执行。示例讲解MapReduce的备份任务，并引用后续Hadoop调度研究说明适用条件。这个流程只需Python标准库。
-
-```sh
-python -B scripts/export_materials.py examples/mapreduce-backup.json handoff
-python -B scripts/verify_run.py examples/mapreduce-backup.json --handoff handoff --receipt check.json
-```
 
 ## 运行一个例子
 

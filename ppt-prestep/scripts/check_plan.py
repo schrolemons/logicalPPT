@@ -70,17 +70,6 @@ def validate(plan, rules, slides=None):
             if not block.get("anchor"):
                 fail("BLOCK", f"{pid} 组件没有屏显锚点")
             anchors.append(block.get("anchor",""))
-            if "attribution" in block:
-                note = block["attribution"]
-                if not isinstance(note, dict) or note.get("kind") not in ("paper", "external", "inference"):
-                    fail("ATTRIBUTION", f"{pid} 的来源类型无效")
-                else:
-                    fields = ["source", "locator"]
-                    if note["kind"] in ("external", "inference"):
-                        fields.append("basis")
-                    for field in fields:
-                        if not isinstance(note.get(field), str) or not note[field].strip():
-                            fail("ATTRIBUTION", f"{pid} 的 {note['kind']} 缺少 {field}")
             if slides is not None and i<len(slides):
                 for t in block.get("defines",[])+block.get("uses",[]):
                     if t not in terms:
@@ -112,20 +101,14 @@ def validate(plan, rules, slides=None):
                 if a and normal(a) not in slides[i]:
                     fail("VISIBLE",f"{pid} 缺少投影文字「{a}」")
         seconds=p.get("seconds",0)
-        if type(seconds) is not int or seconds<=0:
+        if not isinstance(seconds,int) or seconds<=0:
             fail("TIME",f"{pid} 时长无效")
         else:
             running+=seconds
     if rules.get("require_all_questions") and covered != set(rules["questions"]):
         fail("COVERAGE","四问未全部落到页面")
-    budget = plan.get("budget")
-    if "budget" in plan and (type(budget) is not int or budget <= 0 or running != budget):
-        fail("TIME", f"逐页合计{running}秒，底稿预算为{budget}秒")
-    if "design" in plan:
-        from design_rules import load_design
-        duration = load_design(plan["design"])["talk.seconds"]
-        if duration["origin"] == "user" and budget != duration["value"]:
-            fail("TIME", f"talk.seconds: 用户指定{duration['value']}秒，底稿预算为{budget}秒")
+    if plan.get("budget") and running!=plan["budget"]:
+        fail("TIME",f"{running}秒与底稿预算不符")
     for t in sorted(set(terms)-seen):
         fail("UNUSED",f"词库的{t}未落到任何定义")
     evidence=plan.get("evidence",[])

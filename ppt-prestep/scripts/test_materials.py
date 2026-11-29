@@ -6,7 +6,6 @@ import sys
 import tempfile
 import unittest
 from export_materials import ROOT,export
-from verify_run import check_handoff
 from transition_screen import digest, read, save
 
 class DistributionTests(unittest.TestCase):
@@ -21,11 +20,6 @@ class DistributionTests(unittest.TestCase):
             export(original,root/"bundle")
             root2=root/"moved"
             shutil.move(root/"bundle",root2)
-            self.assertEqual(check_handoff(root2, original), [])
-            speech = root2 / "逐页口播.md"
-            speech.rename(root2 / "错名.md")
-            self.assertIn("逐页口播", check_handoff(root2, original)[0])
-            (root2 / "错名.md").rename(speech)
             manifest=read(root2/"manifest.json")
             for name,expected in manifest["files"].items():
                 self.assertEqual(digest(root2/name),expected)

@@ -73,31 +73,6 @@ def save(path, data):
         temp=f.name
     os.replace(temp,path)
 
-HANDOFF_FILES = {
-    "四问与词汇": ("四问.md",),
-    "逐页制作提示": ("逐页制作提示.md", "设计要求.md"),
-    "屏显底稿": ("screen.json",),
-    "逐页口播": ("逐页口播.md",),
-    "可执行规则": ("论文规则.pptl", "talk.pptlogic", "pptlogic.pyz"),
-    "验证记录": ("底稿回执.json", "验证回执.json", "复验说明.md", "验证语言.md"),
-}
-
-
-def check_handoff(folder, plan_path):
-    manifest = read(folder / "manifest.json")
-    errors = []
-    if manifest.get("plan_sha256") != hash_file(plan_path):
-        errors.append("交接包与本轮底稿的指纹不同")
-    for category, names in HANDOFF_FILES.items():
-        for name in names:
-            path = folder / name
-            if not path.is_file() or path.stat().st_size == 0:
-                errors.append(f"{category}：缺少 {name} 或文件为空")
-            elif hash_file(path) != manifest["files"].get(name):
-                errors.append(f"{category}：{name} 与导出清单不符")
-    return errors
-
-
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("plan",type=Path)
@@ -106,18 +81,11 @@ def main():
     ap.add_argument("--docx",type=Path)
     ap.add_argument("--receipt",type=Path,required=True)
     ap.add_argument("--graph",type=Path)
-    ap.add_argument("--handoff",type=Path,help="复核导出交接包的产物类别和文件指纹")
     a=ap.parse_args()
     if bool(a.docx)!=bool(a.pptx):
         ap.error("成品检查需同时提供PPTX与DOCX；纯底稿检查省略两者。")
     inputs=[a.plan,a.profile,*sorted((ROOT/"scripts").rglob("*.py"))]
     if a.pptx:inputs.extend([a.pptx,a.docx])
-    if a.handoff:
-        protected = {a.handoff / name for names in HANDOFF_FILES.values() for name in names}
-        protected.add(a.handoff / "manifest.json")
-        outputs = {a.receipt.resolve()} | ({a.graph.resolve()} if a.graph else set())
-        if outputs.intersection(path.resolve() for path in protected):
-            ap.error("输出路径与交接材料冲突")
     if a.receipt.resolve() in [x.resolve() for x in inputs] or (a.graph and a.graph.resolve() in [x.resolve() for x in inputs+[a.receipt]]):
         ap.error("回执、依赖图和输入须使用不同路径")
     record={"time_utc":datetime.now(timezone.utc).isoformat(),"mode":"release" if a.pptx else "storyboard","hashes":{},"stages":[]}
@@ -160,8 +128,6 @@ def main():
         record["hashes"]={str(p):hash_file(p) for p in inputs}
         plan,rules=read(a.plan),read(a.profile)
         record["pages"]=len(plan["pages"])
-        if a.handoff:
-            stage("交接产物类别与完整性", lambda: check_handoff(a.handoff, a.plan))
         stage("论证底稿",lambda:validate(plan,rules))
         transitions("转场底稿屏显")
         if a.pptx:

@@ -2,8 +2,6 @@
 import argparse
 from pathlib import Path
 import json
-import re
-from fractions import Fraction
 from transition_screen import InputError,read,save,string
 from content_graph import default_rules
 
@@ -84,39 +82,13 @@ def design_brief(design):
     out.extend(["## 编排任务","先阅读论文并回答四问。按生效要求安排章节、术语、组件和页间关系；把用户给定的设计与方法保存在talk.design。检查所选方法的来源和适用条件，给论断配原文证据。以脚本的诊断为依据修订。将通过的内容交给所选制作技能。"])
     return "\n\n".join(out)+"\n"
 
-def parse_duration(text):
-    """Accept minutes (including fractions written as decimals) or minutes:seconds."""
-    if re.fullmatch(r"[0-9]+:[0-5][0-9]", text):
-        minutes, seconds = map(int, text.split(":"))
-        total = minutes * 60 + seconds
-    elif re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", text):
-        total = Fraction(text) * 60
-    else:
-        raise argparse.ArgumentTypeError("时长请写为分钟（如8.5）或分:秒（如8:30）")
-    if total <= 0 or int(total) != total:
-        raise argparse.ArgumentTypeError("时长须为正整数秒")
-    return int(total)
-
-
-def with_duration(design, seconds):
-    load_design(design)
-    rows = [row for row in design.get("requirements", []) if row["id"] != "talk.seconds"]
-    rows.append({"id": "talk.seconds", "value": seconds,
-                 "request": f"本次讲解用时{seconds // 60}分{seconds % 60}秒"})
-    return {**design, "requirements": rows}
-
-
 if __name__=="__main__":
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("design",type=Path,nargs="?",help="可选，沿用已有设计")
-    ap.add_argument("--duration",type=parse_duration,help="总时长，以分钟或分:秒指定")
+    ap.add_argument("design",type=Path)
     ap.add_argument("out",type=Path)
     args=ap.parse_args()
-    ds=read(args.design) if args.design else {}
-    if args.duration is not None:
-        ds=with_duration(ds,args.duration)
+    ds=read(args.design)
     text=design_brief(ds)
     args.out.mkdir(parents=True,exist_ok=False)
-    save(args.out/"design.json",ds)
     save(args.out/"生效要求.json",load_design(ds))
     (args.out/"制作任务.md").write_text(text,encoding="utf8")
