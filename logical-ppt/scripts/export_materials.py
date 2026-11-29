@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,18 @@ def markdown(value,depth=0):
     if isinstance(value,list):
         return "\n".join("  "*depth+"- "+markdown(v,depth+1) for v in value)
     return str(value)
+
+def speech_review(pages):
+    """Flag phrases for the author to reread. Leave quoted and approved text intact."""
+    cue = re.compile(r"^(?:接下来|下面)?(?:我们|咱们|大家)?先来?看|"
+                     r"看得见|拿到什么|大家(?:想一想|猜一猜)|咱们一起来看")
+    lines = []
+    for number, page in enumerate(pages, 1):
+        for sentence in re.findall(r"[^。！？\n]+[。！？]?", page["script"]):
+            if cue.search(sentence.strip()):
+                lines.append(f"- 第{number}页　{sentence.strip()}")
+    return lines
+
 
 def build_text(plan,graph):
     frames=[f"# {plan['paper']}｜四个阅读问题"]
@@ -70,6 +83,9 @@ def build_text(plan,graph):
     style=choices["presentation.style"]["value"]
     prompts=[f"# {plan['paper']}｜逐页制作提示",
         f"请用{style}的可编辑学术版式制作。下列各页的屏显单元按阅读顺序列出。保持原文数据、单位、适用范围与图表编号。将组件之间的逻辑落实到位置、分栏、连线或共用坐标。按放映宽度检查图签、箭头标签及脚注。读数挤压时先缩短图签或拆页，并保留关系和单位。原图需回到附带论文核实。页间理由用于排版判断，核心关系应从屏幕读出。逐页口播另附。"]
+    speech_style = choices["talk.style"]
+    prompts.append("**逐页口播风格**　" + speech_style["value"] +
+                   " 定稿后从同一份正文生成演讲者备注和独立讲稿。")
     speech=[f"# {plan['paper']}｜逐页口播"]
     edges={e["to"]:e for e in plan["transition_contract"]["edges"]}
     elapsed=0
@@ -152,6 +168,12 @@ def build_text(plan,graph):
         if p.get("provenance"):
             from provenance import speech_sources
             speech.extend([p["provenance"]["legend"],"\n\n".join(speech_sources(p))])
+    if speech_style["origin"] == "template":
+        review = speech_review(plan["pages"])
+        if review:
+            prompts.extend(["## 口播复读", "以下原句含有常见串场或含糊口语。结合上下文确认，"
+                            "需要修改时在原底稿写清动作、对象或比较，再同步两份讲稿。",
+                            "\n".join(review)])
     speech.insert(1,f"预计合计{int(elapsed)//60}分{int(elapsed)%60}秒。")
     return {"四问.md":frames,"逐页制作提示.md":prompts,"逐页口播.md":speech}
 

@@ -8,6 +8,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"logical-ppt/scripts"))
 from branch_scope import factor_flow, reverse_methods
 from draft import bounded,convert
+from export_materials import build_text, speech_review
 from example_scope import check as examples
 from pptlogic import compile_program
 from provenance import check as origins
@@ -22,6 +23,23 @@ class Authoring(unittest.TestCase):
         cls.plan=read(ROOT/"examples/mapreduce/talk.json")
         cls.graph=compile_program(cls.plan)["content_graph"]
         cls.display=screens(cls.plan["pages"])
+
+    def test_spoken_style_is_reviewed_in_handoff_and_respects_user_choice(self):
+        text = "先看这个例子。机器人看得见物块。评分器拿到什么？先编码观测，再预测状态。"
+        hits = speech_review([{"script": text}])
+        self.assertEqual(len(hits), 3)
+        self.assertTrue(all(line.startswith("- 第1页") for line in hits))
+        plan = deepcopy(self.plan)
+        plan["pages"][0]["script"] += "。" + text
+        materials = build_text(plan, self.graph)
+        self.assertIn("## 口播复读", materials["逐页制作提示.md"])
+        self.assertIn(plan["pages"][0]["script"], materials["逐页口播.md"])
+        self.assertNotIn("## 口播复读", materials["逐页口播.md"])
+        plan.setdefault("design", {}).setdefault("requirements", []).append(
+            {"id":"talk.style","request":"本次课程采用问答","value":"问答式课堂讲述"})
+        prompts = build_text(plan, self.graph)["逐页制作提示.md"]
+        self.assertIn("问答式课堂讲述", "\n".join(prompts))
+        self.assertNotIn("## 口播复读", prompts)
 
     def test_same_plan_from_compact_and_full(self):
         for name in ("mapreduce","dijkstra"):

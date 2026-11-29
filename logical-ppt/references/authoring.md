@@ -8,6 +8,7 @@
 | 编页 | 每页给出id、title、claim、source、questions、seconds、relation、blocks、script。第一部分铺设前提，第二部分用同一问题串起四节。 | [四问字段](visible-arguments.md) |
 | 组织 | 给每个目录条目绑定正文页。登记前页留下的问题、下页可见的回答，以及对象、指标、阶段变化的理由。 | [目录与图元](native-content.md) · [转场字段](transition-contract.md) |
 | 写句 | 每个正文页给主要判断登记一条范式。有多个易混的成员、地址与载荷、指标与分母时，分别登记。需要说明谁提出判断时，逐项登记出处。 | [语句范式与来源](sentence-patterns.md) |
+| 写口播 | 将每页script写成自然的陈述。用一句因果或比较承接前页，删去模拟听众提问和主持式串场。 | [讲稿写法与例句](production.md#讲稿和时间) |
 | 交付 | 用同一底稿导出制作提示、讲稿、验证程序。制作后对真实文件联合验收。 | [读图与实物核验](method-figures.md) |
 
 普通屏显块可写成字符串。带术语的块写成`{"anchor":"本页可见的解释","defines":["term_id"],"uses":[]}`。给每个重要术语填name、layer、definition、source和requires。每个正文页的短句和原文定位只需录入一次。例如，转场的after可以写为`{"$unit":"p06.b2"}`，实验定位可以写为`{"$unit":"p15.source"}`。工具按页码与从零起算的组件编号展开。以后移动或删除组件，须重新核对仍引用该编号的地方。
