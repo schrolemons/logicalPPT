@@ -94,7 +94,15 @@ const fs=require("node:fs"),path=require("node:path");
     if(await p.locator("#inside .asset-gallery").count()){
       const n=await p.locator("#inside").evaluate(root=>{
         let count=0;
-        const select=()=>{for(const tab of root.querySelectorAll(".region-tab")){tab.click();if(tab.getAttribute("aria-pressed")!=="true")throw Error("region not activated");count++;}};
+        const select=()=>{
+          for(const tab of root.querySelectorAll(".region-tab")){
+            tab.click();
+            if(tab.getAttribute("aria-pressed")!=="true")throw Error("region not activated");
+            const expectedTitle="区域"+tab.querySelector("b").textContent+"　"+tab.querySelector("span").textContent;
+            if(root.querySelector(".target-heading")?.textContent!==expectedTitle)throw Error("unexpected region heading: "+expectedTitle);
+            count++;
+          }
+        };
         const choices=[...root.querySelectorAll(".asset-choices button")];
         if(choices.length){for(let j=0;j<choices.length;j++){root.querySelectorAll(".asset-choices button")[j].click();select();}}
         else select();return count;

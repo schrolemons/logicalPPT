@@ -60,8 +60,7 @@ function figureGallery(host,p,fid){
   function choose(region){
     figureSelections.set(key,region.id);
     for(const [id,b] of [...boxes,...tags])b.setAttribute("aria-pressed",String(id===region.id));
-    targets.replaceChildren();const lead=el("div",null,"target-heading");
-    lead.append(el("strong","区域"+region.number+"　"+region.label),el("small",region.status));targets.append(lead);
+    targets.replaceChildren(el("strong","区域"+region.number+"　"+region.label,"target-heading"));
     if(native&&image){
       const zoom=el("details",null,"region-zoom");zoom.append(el("summary","放大此区域"));
       zoom.addEventListener("toggle",async()=>{
