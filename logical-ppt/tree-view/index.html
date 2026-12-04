@@ -12,9 +12,9 @@
 <aside id="library" aria-label="资源库"><div class="libhead"><h2>资源库</h2><button class="icon" id="hideLib" aria-label="收起资源库">×</button></div><nav id="tabs" aria-label="资源分类"></nav><div id="resources"></div></aside>
 <section id="workspace" aria-label="幻灯片逻辑图"><div class="canvasbar"><button id="showLib" hidden>资源库</button><h2>页间逻辑</h2><span id="count"></span><select id="jumpPage" aria-label="定位到幻灯片"></select><div id="deckModes" class="wiremodes" role="group" aria-label="页间连线"></div><span id="provenance"></span><button id="logicFile" title="导出同一张图的节点、端口和边">JSON ↓</button></div>
 <div id="scroll" class="canvashost"></div>
-<aside id="drawer" role="dialog" aria-labelledby="pageTitle" hidden>
+<aside id="drawer" role="dialog" tabindex="-1" aria-labelledby="pageTitle" hidden>
 <div class="drawerhead"><div class="drnav"><button id="back" hidden aria-label="返回组件关系">‹ 组件</button><small id="pageMeta"></small><div id="surfaces" class="wiremodes" hidden><button id="assetMode">图片素材</button><button id="nodeMode">组件图</button></div><div id="detailModes" class="wiremodes" role="group" aria-label="本层连线"></div></div>
-<button id="close" class="icon" aria-label="关闭关系画布">×</button><h2 id="pageTitle"></h2></div>
-<div id="inside" class="canvashost"></div><div id="parentFields"></div></aside></section><aside id="catalogPanel" aria-label="三处逻辑的范式库"><div class="catalog-heading"><span class="catalog-icon" aria-hidden="true">◇</span><h2>逻辑库</h2><button id="hideCatalog" class="icon" aria-label="收起逻辑库">×</button></div><nav id="catalogTabs" aria-label="选择逻辑层级"></nav><div id="catalogBody"></div></aside></main>
+<button id="close" class="icon" aria-label="关闭关系画布">×</button><h2 id="pageTitle"></h2><p id="scopeQuestion" hidden></p></div>
+<div id="inside" class="canvashost"></div></aside></section><aside id="catalogPanel" aria-label="三处逻辑的范式库"><div class="catalog-heading"><span class="catalog-icon" aria-hidden="true">◇</span><h2>逻辑库</h2><button id="hideCatalog" class="icon" aria-label="收起逻辑库">×</button></div><nav id="catalogTabs" aria-label="选择逻辑层级"></nav><div id="catalogBody"></div></aside></main>
 <dialog id="preview" aria-labelledby="previewTitle"><header><strong id="previewTitle"></strong><button class="icon" id="dismiss" aria-label="关闭弹窗">×</button></header><div id="modalBody"></div></dialog>
 </body></html>

@@ -119,9 +119,22 @@ function indexUsage() {
   for (const p of pages) for (const c of list(p.components)) {
     for (const id of figureIDs(c)) add("figures",id,p,c);
     const texts=new Map(list(c.clauses).map(s=>[s.id,s]));
+    const found=new Set();
     for(const n of data.logic.levels["page:"+p.id+"/component:"+c.id]?.nodes||[]){
-      for(const t of new Map((n.terms||[]).filter(t=>t.id).map(t=>[t.id,t])).values())
-        add(t.pos==="n"?"nouns":"verbs",t.id,p,c,texts.get(n.id));
+      const seen=new Set();
+      for(const t of n.terms||[]){
+        const key=t.pos+"/"+t.id;
+        if(!t.id||seen.has(key))continue;
+        seen.add(key);found.add(key);add(t.pos==="n"?"nouns":"verbs",t.id,p,c,texts.get(n.id));
+      }
+    }
+    const node=data.logic.levels["page:"+p.id]?.nodes.find(n=>n.id===c.id);
+    for(const text of [...(node?.description||[]),...(c.tables||[]).flat(2)]){
+      for(const t of data.logic.sourceTerms?.[text]||[]){
+        const key=t.pos+"/"+t.id;
+        if(!t.id||found.has(key))continue;
+        found.add(key);add(t.pos==="n"?"nouns":"verbs",t.id,p,c);
+      }
     }
   }
   for(const p of pages)for(const f of assetsOf(p))if(!(index.figures.get(f.id)||[]).some(x=>x.p===p))add("figures",f.id,p,null);
@@ -144,17 +157,28 @@ function drawLibrary() {
     if(library==="figures"){const im=thumb(id);if(im)b.append(im);}
     b.append(el("span",item.word || item.purpose || item.locator || id),
       el("span",library==="figures"?(refs[0]?"P"+pg(refs[0].p):""):String(refs.length)+" 处","uses"));
+    if(library!=="figures"){
+      row.dataset.term=id;
+      b.prepend(el("span",id,"bank-code "+(library==="nouns"?"lex-n":"lex-v")));
+    }
     row.append(b);
     if(active) {
       const description=[item.type,item.meaning || item.locator].filter(Boolean).join(" · ");
       if(description)row.append(el("p",description));
-      if(library==="figures" && safeImage(item.src))row.append(button("查看原图",()=>picture(id),"figlink"));
-      const links=el("div",null,"usage");
-      for(const p of new Set(refs.map(r=>r.p))){
-        const hit=refs.find(r=>r.p===p);
-        links.append(button("P"+pg(p),()=>{if(innerWidth<=620)setLibrary(false);if(library==="figures")picture(id,p);else openPage(p.id,true,hit.c.id,hit.clause?.id);}));
+      const pagesUsed=[...new Set(refs.map(r=>r.p))];
+      const hasImage=library==="figures"&&safeImage(item.src);
+      if(hasImage)row.append(button("查看原图",()=>picture(id,pagesUsed[0]),"figlink"));
+      if(pagesUsed.length&&!(hasImage&&pagesUsed.length===1)){
+        const select=el("select",null,"usage-page");select.setAttribute("aria-label","定位“"+item.word+"”的使用页");
+        select.append(new Option("使用页（"+pagesUsed.length+"）",""));
+        for(const page of pagesUsed)select.append(new Option("P"+pg(page)+"　"+page.title,page.id));
+        select.onchange=()=>{
+          const hit=refs.find(r=>r.p.id===select.value);if(!hit)return;
+          select.value="";if(innerWidth<900)setLibrary(false);
+          if(library==="figures")picture(id,hit.p);else openPage(hit.p.id,true,hit.c.id,hit.clause?.id);
+        };
+        row.append(select);
       }
-      row.append(links);
     }
     target.append(row);
   }
@@ -180,9 +204,7 @@ function fields(node,sharedGoal){
   }
   const normalize=value=>(value||"").replace(/[\s。；，？！]/g,"");
   const duplicate=node.terms&&node.description.some(line=>normalize(line)===normalize(node.goal));
-  if(node.terms&&(node.goal===sharedGoal||duplicate)){
-    const port=el("span",null,"shared-goal-port");port.dataset.port="goal";port.title=node.goal;dl.append(port);
-  }else row("目标",node.goal,"goal","goal");
+  if(!node.inferredRoleTitle&&!(node.terms&&(node.goal===sharedGoal||duplicate)))row("目标",node.goal,"goal","goal");
   if(node.links.outgoing.length)row("逻辑承接点",node.hook,"hook","hook");
   const memberships=list(node.memberships);
   if(!memberships.length&&(!node.terms||!["本层成员","正文"].includes(node.position)))row("逻辑类型/位置",node.position,"position","position");
@@ -207,9 +229,13 @@ function drawCatalog(layer=catalogLevel){
     const b=button(title,()=>drawCatalog(key),"layer-tab");b.setAttribute("aria-pressed",String(key===layer));tabs.append(b);
   }
   const graph=data.logic;
-  const names=[...graph.catalogs[layer]].sort((a,b)=>Number(!!graph.meetingPatterns[b])-Number(!!graph.meetingPatterns[a]));
+  const scope=layer==="deck"?"deck":layer==="page"&&selected?"page:"+selected:layer==="paragraph"&&openComp?"page:"+selected+"/component:"+openComp:null;
+  const applicable=new Set((scope&&graph.levels[scope]?.diamonds||[]).map(d=>d.label));
+  const names=[...graph.catalogs[layer]].sort((a,b)=>Number(applicable.has(b))-Number(applicable.has(a))||Number(!!graph.meetingPatterns[b])-Number(!!graph.meetingPatterns[a]));
   const header=el("div",null,"catalog-caption");header.append(el("strong",levelNames[layer]),el("small",names.length+" 种范式"));body.append(header);
-  const basics=el("details",null,"general-patterns");basics.append(el("summary","通用逻辑关系"));
+  const basics=el("details",null,"general-patterns");basics.append(el("summary",applicable.size?"其他范式":"全部范式"));
+  const inScope=layer==="deck"||layer==="page"&&selected||layer==="paragraph"&&openComp;
+  if(!inScope)basics.open=true;
   let first=true;
   for(const name of names){
     const entry=el("details",null,"catalog-entry"),summary=el("summary"),recipe=graph.meetingPatterns[name];
@@ -222,7 +248,7 @@ function drawCatalog(layer=catalogLevel){
       if(/[?+*]$/.test(term))chip.append(el("small",term.endsWith("?")?"可选":term.endsWith("*")?"可选·可重复":"可重复"));
       parts.append(chip);
     }
-    entry.append(parts);entry.open=first;first=false;(recipe?body:basics).append(entry);
+    entry.append(parts);entry.open=first&&applicable.size===1&&applicable.has(name);first=false;(applicable.has(name)?body:basics).append(entry);
   }
   if(basics.childElementCount>1)body.append(basics);
 }
@@ -304,16 +330,54 @@ function graph(host,key,make,width){
   const level=data.logic.levels[key];
   const edges=new Map(level.edges.map(e=>[e.id,e]));
   const groups=level.diamonds.map(d=>({...d,edges:d.edgeIds.map(id=>edges.get(id))}));
-  return LogicCanvas.create(host,{items:level.nodes,groups,flowEdges:[...(level.contextEdges||[]),...level.edges],contextQuestion:level.contextEdges?.length?level.contextQuestion:null,depth:level.level,width,card:make,modeBar:$(key==="deck"?"deckModes":"detailModes"),
+  const modeBar=$(key==="deck"?"deckModes":"detailModes");
+  const entries=level.contextEdges||[];
+  // One paragraph with a single entry reads as a heading followed by the first step.
+  const introductory=level.level==="分句"&&entries.length===1&&level.edges.length>0;
+  host.dataset.context=introductory?"heading":"node";
+  if(introductory){
+    const question=$("scopeQuestion");question.textContent=level.contextQuestion;question.hidden=false;
+  }
+  const canvas=LogicCanvas.create(host,{items:level.nodes,groups,flowEdges:[...(introductory?[]:entries),...level.edges],contextQuestion:!introductory&&entries.length?level.contextQuestion:null,depth:level.level,width,card:make,modeBar,
     initial:views.get(key),save:state=>views.set(key,state),explain:r=>relationDialog(r,level)});
+  const citations=new Map();
+  for(const node of level.nodes){
+    const ref=node.links.source;if(!ref)continue;
+    if(!citations.has(ref))citations.set(ref,new Set());
+    citations.get(ref).add(node.summaryTitle||node.screen);
+  }
+  if(citations.size){
+    const source=button("出处",()=>{
+      $("previewTitle").textContent="本层出处";
+      const body=$("modalBody");body.replaceChildren();
+      for(const [ref,names] of citations){
+        const group=el("div",null,"source-record");
+        group.append(el("strong",[...names].join("、")),el("p",ref));body.append(group);
+      }
+      $("preview").showModal();
+    },"scope-citations");
+    modeBar.append(source);modeBar.hidden=false;
+  }
+  return canvas;
+}
+function termContent(terms){
+  const content=document.createDocumentFragment();
+  for(const t of terms){
+    if(!t.id){content.append(document.createTextNode(t.text));continue;}
+    const word=el("span",t.text,"term-ref lex-"+t.pos);
+    word.dataset.term=t.id;
+    word.title=(t.pos==="n"?"名词库":"动词库")+" · "+t.id+" · "+t.text;
+    word.setAttribute("aria-label",word.title);
+    content.append(word);
+  }
+  return content;
+}
+function printedContent(text){
+  const tokens=data.logic.sourceTerms?.[text];
+  return tokens?termContent(tokens):document.createTextNode(text);
 }
 function termLine(terms){
-  const line=el("p",null,"term-line");
-  for(const t of terms){
-    if(!t.id){line.append(document.createTextNode(t.text));continue;}
-    const word=el("span",t.text,"lex-"+t.pos);word.dataset.term=t.id;word.title=t.pos==="n"?"名词库":"动词库";line.append(word);
-  }
-  return line;
+  const line=el("p",null,"term-line");line.append(termContent(terms));return line;
 }
 
 function nodeCard(node,lead,open,sharedGoal){
@@ -321,10 +385,16 @@ function nodeCard(node,lead,open,sharedGoal){
   if(open)b.addEventListener("click",e=>{if(!e.target.closest("button,a"))open();});
   if(lead && lead!==node.summaryTitle && !["屏显原文","要点名","组件","分句","正文"].includes(lead))b.append(el("small",lead,"nodekicker"));
   const title=open?button(node.summaryTitle,open,"nodetitle nodeopen"):el("strong",node.summaryTitle,"nodetitle");
-  if(!node.terms||!["要点","分句","屏显原文","解释要点","正文"].includes(node.summaryTitle))b.append(title);
+  const titleIsText=node.terms&&node.screen.trim()===node.summaryTitle.trim();
+  if(titleIsText){title.replaceChildren(termContent(node.terms));b.append(title);}
+  else if(!node.terms||!["要点","分句","屏显原文","解释要点","正文"].includes(node.summaryTitle))b.append(title);
   const description=node.description.filter(text=>text.trim()!==node.summaryTitle.trim());
-  if(node.terms){b.classList.add("is-clause");b.append(termLine(node.terms));}
-  else if(description.length)b.append(el("p",description.join("　"),"description"));
+  if(node.terms){b.classList.add("is-clause");if(!titleIsText)b.append(termLine(node.terms));}
+  else if(description.length){
+    const body=el("p",null,"description");
+    for(const [i,text] of description.entries()){if(i)body.append("　");body.append(printedContent(text));}
+    b.append(body);
+  }
   const inputs=node.figureInputs||[];
   if(inputs.length){
     const regionLinks=el("nav",null,"component-regions");regionLinks.setAttribute("aria-label","本组件解释的图中区域");
@@ -339,23 +409,10 @@ function nodeCard(node,lead,open,sharedGoal){
     b.append(regionLinks);
   }
   b.append(fields(node,sharedGoal));
-  const links=el("div",null,"nodelinks");
-  if(open && !node.figure)links.append(button(node.type==="页间"?"组件图 ↗":"段落图 ↗",open));
-  if(!node.terms)for(const id of node.links.figures)if(lex.figures?.[id])links.append(button("图片素材 ↗",()=>picture(id,pageBy(selected))));
-  if(node.links.source)links.append(button("出处",()=>{
-    $("previewTitle").textContent=node.summaryTitle+" · 出处";$("modalBody").replaceChildren(el("p",node.links.source));$("preview").showModal();
-  }));
-  if(node.links.outgoing.length)links.append(button("承接 "+node.links.outgoing.length,()=>{
-    const key=node.type==="页间"?"deck":node.type==="页内"?"page:"+selected:"page:"+selected+"/component:"+openComp;
-    const g=data.logic.levels[key];if(!g)return;
-    const names=new Map(g.nodes.map(n=>[n.id,n.summaryTitle]));$("previewTitle").textContent="承接关系";
-    const body=$("modalBody");body.replaceChildren();
-    for(const link of node.links.outgoing){const e=g.edges.find(e=>e.id===link.edge);
-      body.append(button(names.get(link.node),()=>{$("preview").close();(key==="deck"?deckCanvas:popupCanvas).center(link.node);}),el("p",e.reason,"edgeproof"));}
-    $("preview").showModal();
-  }));
-  b.append(links);return b;
+  if(!b.querySelector("[data-port=goal]"))(b.querySelector(".description,.term-line")||title).dataset.port="goal";
+  return b;
 }
+
 function renderPages(){
   deckCanvas?.dispose();pageCards.clear();
   deckCanvas=graph($("scroll"),"deck",n=>{
@@ -380,7 +437,7 @@ function pointList(host, level, group) {
     const row=el("article",null,"point-row");row.dataset.point=item.id;
     const linked=links.filter(e=>e.from===item.id).map(e=>nodes.get(e.to));
     const title=linked.length?item.screen:binding.label||item.summaryTitle;
-    row.append(el("h4",title));
+    const heading=el("h4");heading.append(printedContent(title));row.append(heading);
     const body=el("div",null,"point-body");
     for(const node of linked.length?linked:[item]){
       if(node.screen!==title)body.append(node.terms?termLine(node.terms):el("p",node.screen));
@@ -398,7 +455,7 @@ function comparisonTables(host,comp,level){
     for(const [i,values] of rows.entries()){
       const tr=el("tr");
       for(const [j,value] of values.entries()){
-        const cell=el(!i||!j?"th":"td",value);
+        const cell=el(!i||!j?"th":"td");cell.append(printedContent(value));
         if(!i||!j)cell.scope=i?"row":"col";
         tr.append(cell);
       }
@@ -416,13 +473,14 @@ function comparisonTables(host,comp,level){
 }
 function inside(p,cid,highlight,surface){
   popupCanvas?.dispose();
+  $("scopeQuestion").hidden=true;$("scopeQuestion").textContent="";
   const comp=list(p.components).find(c=>c.id===cid),key="page:"+p.id+(comp?"/component:"+comp.id:"");
   $("pageTitle").textContent=comp?nameOf(comp):p.title;
   $("pageMeta").textContent="P"+pg(p)+"　/　"+(comp?"段落逻辑":"组件关系");
   $("back").hidden=!comp;
   $("back").onclick=()=>{openPage(p.id);popupCanvas?.nodes.get(cid)?.el.focus({preventScroll:true});};
   const parent=data.logic.levels[comp?"page:"+p.id:"deck"].nodes.find(n=>n.id===(comp?comp.id:p.id));
-  $("parentFields").replaceChildren(fields(parent));
+  // The enclosing card already exposes its fields one level up.
   const hasAssets=assetsOf(p).length>0;
   const level=data.logic.levels[key];
   const listGroup=comp && level.diamonds.length===1 && level.diamonds[0].label==="要点清单"?level.diamonds[0]:null;
@@ -489,7 +547,7 @@ function openPage(id,scroll=false,cid=null,sid=null,surface=null){
   selected=id;openComp=cid;$("jumpPage").value=id;drawCatalog(cid?"paragraph":"page");
   $("drawer").hidden=false;inside(p,cid,sid,surface);mark();navigate(id,cid);
   if(scroll || innerWidth>=1050)requestAnimationFrame(()=>deckCanvas.center(id));
-  $("close").focus({preventScroll:true});
+  $("drawer").focus({preventScroll:true});
 }
 function closeDrawer(){
   const id=selected;selected=openComp=null;$("jumpPage").value="";drawCatalog("deck");popupCanvas?.dispose();popupCanvas=null;

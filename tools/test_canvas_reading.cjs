@@ -12,6 +12,20 @@ const path=require("node:path");
       assert.ok(await p.locator("#inside .asset-gallery img").first().isVisible(),cid+" must show the actual source figure");
       assert.ok(await p.locator("#surfaces").isHidden(),cid+" has no paragraph graph");
     }
+    await p.evaluate(()=>openPage("p8",false,"p8c3"));
+    const paragraph=p.locator("#inside");
+    const terms=await paragraph.locator(".term-ref").evaluateAll(nodes=>nodes.map(n=>[n.textContent,n.dataset.term,getComputedStyle(n,"::after").content]));
+    for(const [word,id] of [["编码","v03"],["观测","n06"],["动作","n47"],["预测","v26"],["表示空间","n10"],["评分","v39"]])
+      assert.ok(terms.some(t=>t[0]===word&&t[1]===id&&t[2].includes(id)),word+" visible dictionary ID");
+    assert.equal(await paragraph.locator("button.term-ref,.nodelinks,[data-graph-key='@scope']").count(),0);
+    assert.ok(await p.locator("#scopeQuestion").isVisible());
+    assert.equal(await paragraph.locator(".wire-note.flow[data-placed=true]").count(),2);
+    const wire=paragraph.locator(".wire-hit.flow").first();
+    await wire.focus();await p.keyboard.press("Enter");assert.equal(await wire.getAttribute("aria-pressed"),"true");
+    assert.match(await paragraph.locator(".edge-inspector p").innerText(),/编码所得表示/);
+    await p.keyboard.press("Escape");assert.equal(await wire.getAttribute("aria-pressed"),"false");
+    const seedTest=await p.evaluate(()=>data.logic.levels["page:p22"].edges.map(e=>[e.from,e.to]));
+    assert.deepEqual(seedTest,[["p22c2","p22c3"]]);
     const report=[];
     for(const width of [1500,960,430]){
       await p.setViewportSize({width,height:900});

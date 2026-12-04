@@ -25,11 +25,11 @@ const LogicCanvas = (() => {
     area.setAttribute("aria-label",depth+"逻辑画布，可拖动和缩放");
     const world=document.createElement("div");world.className="canvasworld";area.append(world);host.append(area);
     const serialId=++serial, arrow="arrow"+serialId;
-    const wires=sv("svg",{class:"canvaswires","aria-hidden":true});
+    const wires=sv("svg",{class:"canvaswires",role:"group","aria-label":"逻辑连接"});
     const defs=sv("defs");const marker=sv("marker",{id:arrow,viewBox:"0 0 10 10",markerWidth:"7",markerHeight:"7",refX:"9",refY:"5",orient:"auto-start-reverse"});
     marker.append(sv("path",{d:"M1 1 L9 5 L1 9",fill:"none",stroke:"#45666d","stroke-width":"1.5"}));defs.append(marker);wires.append(defs);world.append(wires);
     const single=groups.length===1?groups[0]:null;
-    const processKinds=["并行处理流程","流程","推进","方法与结论","实验设置","实验解释","贡献与边界"];
+    const processKinds=["并行处理流程","流程","推进","方法与结论","实验设置","实验解释","贡献与边界","观察与判断"];
     const primary=(depth==="页间"&&!single)?null:groups.find(r=>processKinds.includes(r.label)&&r.edges.length);
     const process=Boolean(primary);
 
@@ -69,7 +69,7 @@ const LogicCanvas = (() => {
         else link(id,binding.node,"member",label,"out",port);
       }
     });
-    for(const e of flowEdges)link(e.from,e.to,"flow",e.reason,e.fromPort,e.toPort,e.label||e.type);
+    for(const e of flowEdges)link(e.from,e.to,"flow",e.from==="@scope"&&e.answerQuote?e.hook+" "+e.answerQuote:e.reason,e.fromPort,e.toPort,e.label||e.type);
     // Size high-degree fields before layout so each line gets a separate socket.
     const degree=new Map();
     for(const e of links)for(const [key,port] of [[e.a,e.sourcePort],[e.b,e.targetPort]]){
@@ -87,7 +87,7 @@ const LogicCanvas = (() => {
     if(process){
       const cols=stages(items.map(n=>n.id),flowEdges);
       if(cols){
-        const gap=94,rowGap=36;
+        const gap=120,rowGap=36;
         for(const [index,ids] of cols.entries()){
           const height=ids.reduce((sum,id)=>sum+nodes.get(id).h,0)+(ids.length-1)*rowGap;
           let top=-height/2;
@@ -125,13 +125,29 @@ const LogicCanvas = (() => {
       Object.assign(n,initial?.moved?.[key]||n.home);
       n.el.style.left=n.x-n.w/2+"px";n.el.style.top=n.y-n.h/2+"px";n.el.dataset.graphKey=key;
     }
+    const titles=new Map(items.map(item=>[item.id,item.summaryTitle||item.screen]));
+    titles.set("@scope","上位问题");
+    groups.forEach((r,i)=>titles.set(":relation:"+i,r.label));
+    const inspector=document.createElement("aside");
+    inspector.className="edge-inspector";inspector.hidden=true;host.append(inspector);
+    const endpointsLabel=document.createElement("strong"),why=document.createElement("p");
+    const dismiss=document.createElement("button");dismiss.type="button";dismiss.textContent="×";dismiss.title="取消选中连线";dismiss.setAttribute("aria-label",dismiss.title);
+    dismiss.onclick=()=>{const hit=pinned?.hit;clearFocus();area.focus({preventScroll:true});hit?.setAttribute("aria-pressed","false");};
+    inspector.append(endpointsLabel,why,dismiss);
     const modeButtons=new Map();
     function visible(kind){return kind===mode;}
     function highlight(key,selected){
       for(const e of links){
         const hot=selected?selected===e:key!=null&&(e.a===key||e.b===key);
         e.path.classList.toggle("hot",hot);
-        e.label.classList.toggle("reveal",hot);
+        e.label.classList.toggle("reveal",e===selected);
+        e.hit.setAttribute("aria-pressed",String(pinned===e));
+      }
+      inspector.hidden=!selected;
+      if(selected){
+        endpointsLabel.textContent=titles.get(selected.a)+" → "+titles.get(selected.b);
+        why.textContent=selected.reason||selected.label.textContent;
+        dismiss.hidden=pinned!==selected;
       }
     }
     function clearFocus(){pinned=null;highlight(null,null);}
@@ -140,7 +156,7 @@ const LogicCanvas = (() => {
       e.path=sv("path",{...attrs,class:"canvaslink "+e.kind});
       if(e.kind==="flow")e.path.setAttribute("marker-end","url(#"+arrow+")");
       const title=sv("title");title.textContent=e.reason;e.path.append(title);
-      const hit=sv("path",{...attrs,class:"wire-hit "+e.kind,tabindex:"0",role:"button","aria-label":e.reason});
+      const hit=sv("path",{...attrs,class:"wire-hit "+e.kind,tabindex:"0",role:"button","aria-pressed":"false","aria-label":titles.get(e.a)+" → "+titles.get(e.b)+"，"+e.reason});
       e.halo=sv("path",{class:"wire-halo","aria-hidden":"true"});
       wires.append(e.halo,e.path,hit);e.hit=hit;
       const show=()=>highlight(null,pinned||e);
@@ -191,7 +207,8 @@ const LogicCanvas = (() => {
         }
       }
       const placed=[];
-      for(const row of rows)positionLabel(row.e,row.points,row.boxes,placed);
+      const lanes=rows.flatMap(row=>row.segments);
+      for(const row of rows)positionLabel(row,lanes,placed);
       layersBar.replaceChildren();layersBar.hidden=layers.length<=1&&!unrouted.length;
       if(layers.length>1){
         const select=document.createElement("select");select.setAttribute("aria-label","选择显示的线路");
@@ -293,24 +310,32 @@ const LogicCanvas = (() => {
       layerNo=Math.max(-1,Math.min(layerNo,layers.length-1));drawLayer();
     }
 
-    function positionLabel(e,points,boxes,placed){
-      e.label.style.maxWidth=(e.kind==="flow"?162:94)+"px";
-      const w=e.label.offsetWidth,h=e.label.offsetHeight;
-      const overlap=(a,b)=>Math.max(0,Math.min(a.r,b.r)-Math.max(a.l,b.l))*Math.max(0,Math.min(a.b,b.b)-Math.max(a.t,b.t));
-      let best;
-      for(const s of WireRouter.segments(points)){
-        for(const t of [.5,.3,.7]){
-          const along=s.lo+(s.hi-s.lo)*t;
-          for(const offset of [0,-1,1]){
-            const x=s.h?along:s.pos+offset*(w/2+5),y=s.h?s.pos+offset*(h/2+5):along;
-            const box={l:x-w/2-3,t:y-h/2-2,r:x+w/2+3,b:y+h/2+2};
-            const area=[...boxes,...placed].reduce((sum,ob)=>sum+overlap(box,ob),0);
-            const score=area*100+Math.max(0,(s.h?w:h)-(s.hi-s.lo))*3+Math.abs(offset)*6+Math.abs(.5-t)*6;
-            if(!best||score<best.score)best={score,x,y,box};
+    function positionLabel(row,lanes,placed){
+      const {e,boxes,segments}=row,note=e.label;
+      note.dataset.placed="false";
+      // The inbound arrow already identifies a paragraph's parent. Its generic label adds no information.
+      if(!note.textContent||(e.a==="@scope"&&["正文","上位问题展开","段落主题"].includes(note.textContent)))return;
+      const w=note.offsetWidth,h=note.offsetHeight;
+      if(!w||w>172)return;
+      const overlaps=(a,b,pad)=>a.l<b.r+pad&&a.r>b.l-pad&&a.t<b.b+pad&&a.b>b.t-pad;
+      function hitsLane(box,s){
+        const rect=s.h?{l:s.lo,r:s.hi,t:s.pos,b:s.pos}:{l:s.pos,r:s.pos,t:s.lo,b:s.hi};
+        return overlaps(box,rect,3);
+      }
+      const ordered=segments.slice().sort((a,b)=>Number(b.h)-Number(a.h)||(b.hi-b.lo)-(a.hi-a.lo));
+      for(const s of ordered){
+        const size=s.h?w:h;
+        if(s.hi-s.lo<size+12)continue;
+        for(const fraction of [.5,.32,.68]){
+          const along=Math.min(s.hi-size/2-6,Math.max(s.lo+size/2+6,s.lo+(s.hi-s.lo)*fraction));
+          for(const side of (s.h?[-1,1]:[1,-1])){
+            const x=s.h?along:s.pos+side*(w/2+7),y=s.h?s.pos+side*(h/2+6):along;
+            const box={l:x-w/2,r:x+w/2,t:y-h/2,b:y+h/2};
+            if(boxes.some(b=>overlaps(box,b,6))||placed.some(b=>overlaps(box,b,6))||lanes.some(lane=>hitsLane(box,lane)))continue;
+            note.style.left=x+"px";note.style.top=y+"px";note.dataset.placed="true";placed.push(box);return;
           }
         }
       }
-      if(best){e.label.style.left=best.x+"px";e.label.style.top=best.y+"px";placed.push(best.box);}
     }
     function setMode(next){
       mode=next;layerNo=-1;clearFocus();host.dataset.wires=mode;

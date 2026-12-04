@@ -42,12 +42,12 @@ const fs=require("node:fs"),path=require("node:path");
       for(const summary of modal.querySelectorAll(".proof>summary")){summary.click();if(!summary.parentElement.open)throw Error("proof not expandable");summary.click();proofs++;}
       document.getElementById("dismiss").click();dialogs++;
     }
-    for(const btn of root.querySelectorAll(".nodelinks button")){
-      if(btn.textContent==="出处"||/^承接 \d/.test(btn.textContent)){
-        btn.click();if(!document.querySelector("#preview").open)throw Error(key+" member action failed: "+btn.textContent);
-        if(btn.textContent==="出处")citations++;else links++;
-        document.getElementById("dismiss").click();
-      }
+    if(root.querySelector(".nodelinks button"))throw Error(key+" duplicate card links");
+    const source=bar.querySelector(".scope-citations");
+    if(source){
+      source.click();const modal=document.querySelector("#preview");
+      if(!modal.open||!modal.querySelector(".source-record"))throw Error(key+" missing grouped sources");
+      document.getElementById("dismiss").click();citations++;
     }
     return {dialogs,proofs,citations,links,statements:level.level==="分句"?level.nodes.length:0};
    },{key,hostId});for(const [k,v] of Object.entries(audit))tally[k]+=v;
@@ -75,10 +75,11 @@ const fs=require("node:fs"),path=require("node:path");
         const active=document.querySelector("#resources .resource.active");
         if(!active)throw Error(kind+" entry failed "+i);
         const image=active.querySelector(".figlink");if(image){image.click();document.getElementById("dismiss").click();}
-        for(const jump of active.querySelectorAll(".usage button")){
-          jump.click();const modal=document.querySelector("#preview");
-          if(kind==="figures"){if(!modal.open)throw Error("missing figure usage");document.getElementById("dismiss").click();}
-          else{if(!selected||"P"+pg(pageBy(selected))!==jump.textContent)throw Error("wrong term occurrence");closeDrawer();}
+        const select=active.querySelector(".usage-page");
+        for(const option of select?[...select.options].slice(1):[]){
+          select.value=option.value;select.dispatchEvent(new Event("change"));
+          if(kind==="figures"){if(!document.querySelector("#preview").open)throw Error("missing figure usage");document.getElementById("dismiss").click();}
+          else{if(selected!==option.value)throw Error("wrong term occurrence");closeDrawer();}
           uses++;
         }
         await new Promise(requestAnimationFrame);spaces++;

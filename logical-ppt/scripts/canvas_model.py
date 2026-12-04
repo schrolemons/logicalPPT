@@ -51,7 +51,9 @@ def compile_model(plan, *, retain_source_picture_nodes=False):
         def pack(e):
             a,b=e["from"],e["to"]
             if a not in data or b not in data:raise ValueError(f"{key} 无效边 {a} → {b}")
-            custom=config.get("edges",{}).get(key+"/"+a+"~"+b,config.get("edges",{}).get(a+"~"+b,{}))
+            annotations=config.get("edges",{})
+            pair=a+"~"+b
+            custom={**annotations.get(pair,{}),**annotations.get(key+"/"+pair,{})}
             upstream=data[a].get("opens",{}).get(e.get("point"),{}).get("need")
             why=e.get("reason") or custom.get("reason") or e.get("why")
             if stitched(why):why=None
@@ -114,12 +116,14 @@ def compile_model(plan, *, retain_source_picture_nodes=False):
             goal=(n.get("goal") if n.get("sourceClauses") else None) or meta.get("goal") or n.get("goal")
             if echo_goal(goal,[hook,*[e.get("hook","") for e in inc]]):
                 goal=None
+            fallback=not bool(goal)
             if not goal:goal=(roles[0].split("·")[-1]+" · " if roles else "")+(n.get("title") or n.get("label") or owner.get("title") or "本段")
             node={"id":cid,"screen":screen[cid],"goal":goal,"hook":hook,
                   "position":(None if n.get("sourceClauses") else meta.get("position")) or "；".join(origpos or roles) or "本层成员",
                   "memberships":membership,"origin":n.get("origin") or n.get("source") or "",
                   "fieldSource":"原稿释读" if plan.get("view")=="pptx" else "底稿及其逻辑声明",
                   "type":n.get("_type",depth)}
+            if fallback:node["inferredRoleTitle"]=True
             if depth=="页间":
                 first=next((x for c in n.get("components",[]) for x in printed_blocks(c) if len(x)>9),"")
                 desc=[first] if first else n.get("headings",[])
@@ -225,5 +229,15 @@ def compile_model(plan, *, retain_source_picture_nodes=False):
                     for edge in level["edges"]:
                         if not edge.get("prefixEvidence") or not edge.get("answerQuote"):
                             raise ValueError(f"{scope}/{edge['id']} 缺少独立的上游依据或下游原文。")
-    return {"figureAssets":assets,"catalog":PATTERNS,"catalogs":catalogs,"meetingPatterns":RECIPES,"schema":"logicalPPT.canvas/3","paper":plan.get("paper",{}).get("title",""),
+    # Keep the source string intact. Each screen surface reuses the same registered IDs.
+    printed = {line for level in levels.values() for node in level["nodes"] for line in node["description"]}
+    for page in deck.get("pages", []):
+        for comp in page.get("components", []):
+            printed.update(cell for table in comp.get("tables", []) for row in table for cell in row)
+    source_terms = {}
+    for line in sorted(t for t in printed if isinstance(t, str) and t):
+        terms = vocabulary.highlight(line)
+        if any("id" in term for term in terms):
+            source_terms[line] = terms
+    return {"sourceTerms":source_terms,"figureAssets":assets,"catalog":PATTERNS,"catalogs":catalogs,"meetingPatterns":RECIPES,"schema":"logicalPPT.canvas/3","paper":plan.get("paper",{}).get("title",""),
             "source":plan.get("paper",{}).get("file",""),"levels":levels}

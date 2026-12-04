@@ -5,6 +5,16 @@ from tree_demo import sample
 class GraphView(unittest.TestCase):
     def setUp(self):
         self.plan=sample("sample.pdf")
+    def test_short_local_caption_keeps_the_global_evidence(self):
+        plan={"view":"pptx","deck":{"pages":[
+            {"id":"a","title":"测量条件","components":[]},{"id":"b","title":"同条件下的读数","components":[]}],
+            "edges":[{"from":"a","to":"b","type":"确定比较范围"}]},
+            "canvasNotes":{"edges":{"a~b":{"reason":"相同的测量条件限定可以比较的读数。"},
+                                   "deck/a~b":{"label":"共同条件"}}}}
+        edge=compile_model(plan)["levels"]["deck"]["edges"][0]
+        self.assertEqual(edge["label"],"共同条件")
+        self.assertEqual(edge["reason"],"相同的测量条件限定可以比较的读数。")
+
     def test_stars_only_represent_declared_paths(self):
         compiled=compile_model(self.plan)
         for graph in compiled["levels"].values():

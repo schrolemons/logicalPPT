@@ -6,7 +6,7 @@ const {chromium} = require("playwright");
 
 async function verifyScopeGraphs(page){
   return page.evaluate(()=>{
-    let scopes=0,wires=0,bridges=0;
+    let scopes=0,wires=0,bridges=0,labels=0;
     function check(key,host,modes){
       const model=data.logic.levels[key];
       const pair=(a,b)=>JSON.stringify([a,b]);
@@ -14,7 +14,7 @@ async function verifyScopeGraphs(page){
         const id=":relation:"+i;
         return b.side==="from"?pair(b.node,id):pair(id,b.node);
       }));
-      const flow=[...model.edges,...(model.contextEdges||[])].map(e=>pair(e.from,e.to));
+      const flow=[...model.edges,...(host.dataset.context==="heading"?[]:(model.contextEdges||[]))].map(e=>pair(e.from,e.to));
       scopes++;
       for(const button of modes.querySelectorAll("[data-mode]")){
         button.click();
@@ -51,6 +51,24 @@ async function verifyScopeGraphs(page){
           drawn.push(...segments);
         }
         if(host.querySelectorAll(".wire-jump").length!==crosses)throw Error(key+": unmarked crossing");
+        const gaps=[];
+        const world=host.querySelector(".canvasworld"),base=world.getBoundingClientRect();
+        const scale=base.width/world.offsetWidth;
+        const nodes=[...host.querySelectorAll(".graphnode:not([hidden])")].map(n=>n.getBoundingClientRect());
+        const intersects=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+        for(const tag of host.querySelectorAll(".wire-note:not([hidden])[data-placed=true]")){
+          if(getComputedStyle(tag).visibility==="hidden")continue;
+          const r=tag.getBoundingClientRect();
+          if(nodes.some(n=>intersects(n,r))||gaps.some(n=>intersects(n,r)))throw Error(key+": label covers a member or a label");
+          gaps.push(r);
+          for(const s of drawn){
+            const along=(v,x)=>v*scale+(x?base.left:base.top);
+            const bounds=s.h?{left:along(s.lo,true),right:along(s.hi,true),top:along(s.pos,false)-1,bottom:along(s.pos,false)+1}:
+              {left:along(s.pos,true)-1,right:along(s.pos,true)+1,top:along(s.lo,false),bottom:along(s.hi,false)};
+            if(intersects(r,bounds))throw Error(key+": label crosses a wire");
+          }
+        }
+        labels+=gaps.length;
         bridges+=crosses;wires+=visible.length;
       }
     }
@@ -64,7 +82,7 @@ async function verifyScopeGraphs(page){
       }
     }
     closeDrawer();
-    return {scopes,wires,bridges};
+    return {scopes,wires,bridges,labels};
   });
 }
 
