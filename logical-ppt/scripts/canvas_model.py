@@ -20,6 +20,9 @@ def stars(edges):
 
 def compile_model(plan, *, retain_source_picture_nodes=False):
     lex=plan.get("lexicon",{}); levels={}
+    from term_highlight import Vocabulary
+    from discourse_labels import echo_goal, stitched
+    vocabulary=Vocabulary(lex)
     figures=lex.get("figures",{})
     config=plan.get("canvasNotes",{})
     def printed_blocks(n):
@@ -51,10 +54,9 @@ def compile_model(plan, *, retain_source_picture_nodes=False):
             custom=config.get("edges",{}).get(key+"/"+a+"~"+b,config.get("edges",{}).get(a+"~"+b,{}))
             upstream=data[a].get("opens",{}).get(e.get("point"),{}).get("need")
             why=e.get("reason") or custom.get("reason") or e.get("why")
-            if not why and upstream and e.get("answer"):
-                why=upstream.rstrip("？?")+"？"+e["answer"]
+            if stitched(why):why=None
             edge={"id":f"e{len(edges)+1}","from":a,"to":b,"type":e["type"],"reason":why or "原稿未登记承接理由",
-                  "fromPort":"hook","toPort":"goal","hook":custom.get("hook") or upstream or "",
+                  "label":custom.get("label") or e["type"], "fromPort":"hook","toPort":"goal","hook":custom.get("hook") or upstream or "",
                   "basis":custom.get("basis") or ("原稿释读" if plan.get("view")=="pptx" else "底稿声明")}
             edges.append(edge)
             return edge
@@ -110,9 +112,9 @@ def compile_model(plan, *, retain_source_picture_nodes=False):
             if not hook and out:hook="原稿未登记承接问题"
             if not hook:hook=("本组归结，接到"+parent_hook if parent_hook else "本层归结")
             goal=(n.get("goal") if n.get("sourceClauses") else None) or meta.get("goal") or n.get("goal")
-            if not goal and inc:goal=inc[0]["reason"]
-            if not goal and out:goal=out[0]["reason"]
-            if not goal:goal=("说明"+(n.get("label") or n.get("title") or owner.get("title") or "该要点"))
+            if echo_goal(goal,[hook,*[e.get("hook","") for e in inc]]):
+                goal=None
+            if not goal:goal=(roles[0].split("·")[-1]+" · " if roles else "")+(n.get("title") or n.get("label") or owner.get("title") or "本段")
             node={"id":cid,"screen":screen[cid],"goal":goal,"hook":hook,
                   "position":(None if n.get("sourceClauses") else meta.get("position")) or "；".join(origpos or roles) or "本层成员",
                   "memberships":membership,"origin":n.get("origin") or n.get("source") or "",
@@ -136,21 +138,20 @@ def compile_model(plan, *, retain_source_picture_nodes=False):
                 if not title:
                     local=[b.get("label") for d in ds for b in d["bindings"] if b["node"]==cid and b.get("label") and b["label"]!=b["role"]]
                     title=next(iter(local),None)
-                if not title:title=(n.get("role") if n.get("role") not in ("屏显原文","要点名") else None) or n.get("grammar") or (inc[0]["type"] if inc else n.get("_type") or "要点")
+                if not title:title=(n.get("role") if n.get("role") not in ("屏显原文","要点名") else None) or (inc[0]["type"] if inc else n.get("_type") or "要点")
             fidlist=n.get("figures",[])+([n["ui"]["figure"]] if n.get("ui",{}).get("figure") else [])
             node.update(summaryTitle=title,description=desc,links={
                 "children":("page:"+cid if depth=="页间" else key+"/component:"+cid if depth=="页内" else None),"source":node["origin"] or owner.get("source") or plan.get("paper",{}).get("file",""),
                 "figures":list(dict.fromkeys(fidlist+([cid] if cid in figures else []))),
                 "incoming":[{"edge":e["id"],"node":e["from"]} for e in inc],
                 "outgoing":[{"edge":e["id"],"node":e["to"]} for e in out]})
-            if depth=="分句" and "tokens" in n:
-                from clause_structure import structure
-                node["syntax"]=structure(n,lex,n.get("constituents") or meta.get("constituents"))
+            if depth=="分句" and ("tokens" in n or "text" in n):
+                node["terms"]=vocabulary.highlight(text_of(n,lex))
             if depth=="分句":
                 bound_roles={m["role"] for m in membership}
                 kind=n.get("unitKind","分句")
                 if n.get("sourceClauses"):kind="结构摘录"
-                elif n.get("cell") and not node.get("syntax",{}).get("constituents"):kind="表格值"
+                elif n.get("cell"):kind="表格值"
                 elif "清单主题" in bound_roles:kind="清单主题"
                 elif bound_roles & {"要点名","条目名"} and not text_of(n,lex).endswith(("。","；",";")):kind="要点名"
                 elif n.get("role")=="要点名":kind="要点名"
@@ -208,11 +209,21 @@ def compile_model(plan, *, retain_source_picture_nodes=False):
                 layer(part,children,"分句",mode["links"]["children"],mode["screen"])
     deck=plan.get("deck",{});layer(deck,deck.get("pages",[]),"页间","deck")
     from meeting_patterns import allowed, RECIPES
-    from tree_catalog import GRAMMAR
-    catalogs={"clause":GRAMMAR,**{scope:allowed(scope) for scope in ("paragraph","page","deck")}}
+    catalogs={scope:allowed(scope) for scope in ("paragraph","page","deck")}
     from figure_assets import page_assets, detach_legacy_pictures
     assets={page["id"]:page_assets(page,figures,lambda s:text_of(s,lex)) for page in deck.get("pages",[])}
     if not retain_source_picture_nodes:
         detach_legacy_pictures(levels,assets)
+        if plan.get("view")=="pptx":
+            from reading_projection import project
+            project(levels,plan)
+            for scope,proofs in config.get("verifiedHandoffs",{}).items():
+                from hook_grounding import bind_proofs
+                bind_proofs(levels[scope],proofs,[r["word"] for r in lex.get("nouns",{}).values()],scope)
+            if config.get("requireReviewEvidence"):
+                for scope,level in levels.items():
+                    for edge in level["edges"]:
+                        if not edge.get("prefixEvidence") or not edge.get("answerQuote"):
+                            raise ValueError(f"{scope}/{edge['id']} 缺少独立的上游依据或下游原文。")
     return {"figureAssets":assets,"catalog":PATTERNS,"catalogs":catalogs,"meetingPatterns":RECIPES,"schema":"logicalPPT.canvas/3","paper":plan.get("paper",{}).get("title",""),
             "source":plan.get("paper",{}).get("file",""),"levels":levels}

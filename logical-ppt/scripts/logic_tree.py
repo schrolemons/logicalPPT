@@ -8,7 +8,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from tree_catalog import GRAMMAR, PATTERNS
+from tree_catalog import PATTERNS
 from tree_check import Check, digest, items, load, questionnaire, record, spans, surface, template
 from tree_review import review
 from canvas_model import compile_model
@@ -49,9 +49,9 @@ def handoff(data,path,receipt):
     if issues:
         raise ValueError("整篇大纲尚未齐备："+" ".join(issues))
     output=["# "+data["paper"]["title"]+" · 完整PPT内容大纲",
-            "按清单逐项放置首页、总目录至结论的全部内容，保持页序、文字、数值、素材及讲稿归属。仅绘制标记draw的关键脉络，其他关系用于审稿。下游排版不增删内容元素。",
+            "按清单逐项放置首页、总目录至结论的全部内容，保持页序、文字、数值、素材及讲稿归属。仅绘制标记draw的关键脉络，其他关系用于审稿。排版环节可自由安排页码、角标、来源行与阅读导航。",
             "由faithful按清单放置屏显文字、表格和已选图片，保留登记的裁图范围、标注、图例、单位及比较条件。",
-            "按清单中的强调词加粗标红，逐页讲稿写入对应的演讲者备注。页目的、审稿连线和资料定位供制作时核对。"]
+            "强调词交由排版工具处理。另有逐页讲稿时写入对应的演讲者备注。页目的、审稿连线和资料定位供制作时核对。"]
     materials=record(data.get("materials"))
     output.extend("用户要求　"+s for s in items(materials.get("requirements")))
     output.extend("论文黑体标题　"+s for s in items(materials.get("bold_headings")))
@@ -92,7 +92,7 @@ def handoff(data,path,receipt):
             output.extend(f"  - {e['from']} → {e['to']}（{e['type']}）　{e['answer']}" for e in diamond["edges"])
         if page.get("emphasis"):
             output.append("标红加粗　"+"、".join(page["emphasis"]))
-        output.append("讲稿　"+str(page.get("speech","")))
+        if page.get("speech"):output.append("讲稿　"+page["speech"])
     output.append("## 翻页逻辑")
     for di in data["deck"]["diamonds"]:
         output.extend(f"- {e['from']} → {e['to']}（{e['type']}）　{e['answer']}" for e in di["edges"])
@@ -114,7 +114,7 @@ def view_data(path):
                 if mime and hashlib.sha256(raw).hexdigest()==fig["sha256"]:
                     fig["src"]="data:image/"+mime+";base64,"+base64.b64encode(raw).decode("ascii")
             except (OSError,ValueError):pass
-    return {"plan":plan,"logic":compile_model(plan),"draftDigest":fingerprint,"questions":qs,"grammar":GRAMMAR,
+    return {"plan":plan,"logic":compile_model(plan),"draftDigest":fingerprint,"questions":qs,
             "patterns":{k:list(v) for k,v in PATTERNS.items()}}
 
 def server(path,port):

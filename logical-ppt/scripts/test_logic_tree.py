@@ -32,13 +32,26 @@ class LogicTreeTests(unittest.TestCase):
     def test_demo_structure(self):
         self.assertEqual(self.errors(),"")
 
-    def test_invalid_vocabulary_and_mode(self):
-        clause=self.plan["deck"]["pages"][1]["components"][0]["clauses"][1]
-        clause["tokens"]=[{"n":"n01"},"未登记概念",{"v":"v01"}]
-        errors=self.errors()
-        self.assertIn("未登记的实词",errors)
-        self.assertIn("例句须用精确动作",errors)
-        self.assertIn("句子成分顺序或数量不符",errors)
+    def test_source_text_does_not_require_a_pos_pattern(self):
+        from tree_check import Check
+        validator=Check(self.plan,self.base if hasattr(self,"base") else Path("."))
+        sentence="依据当前观测，直接选择动作。"
+        self.assertEqual(validator.clause({"text":sentence,"grammar":"旧字段"},"x"),sentence)
+        self.assertFalse(validator.issues)
+        validator.clause({"tokens":[{"n":"absent"}]},"x")
+        self.assertTrue(any("不存在的词元" in e["message"] for e in validator.issues))
+
+    def test_projection_additions_are_distinct_from_scientific_text(self):
+        from reading_aids import is_aid,projected_aid
+        from screen_inventory import compare_page
+        page={"title":"实验", "components":[{"ui":{"labels":["11个样本"]}}]}
+        self.assertTrue(is_aid("第11页"))
+        self.assertFalse(is_aid("第11页报告了11个样本。"))
+        self.assertTrue(projected_aid("11",11,(.9,.93,.97,.97)))
+        self.assertFalse(projected_aid("11",11,(.4,.5,.6,.6)))
+        self.assertEqual(compare_page(page,{},["实验","11个样本","11","来源：作者图2"],["11"]),[])
+        self.assertTrue(compare_page(page,{},["实验","11"],["11"]))
+        self.assertTrue(compare_page(page,{},["实验","11个样本","12"]))
 
     def test_missing_extra_reversed_edges(self):
         edges=self.plan["deck"]["pages"][0]["diamonds"][0]["edges"]
@@ -83,7 +96,7 @@ class LogicTreeTests(unittest.TestCase):
         r=validate(self.plan,self.path,with_llm=True,provider=accepted)
         self.assertEqual(set(kinds),{"问答","逻辑边","前缀提问","分句","菱形范式"})
         self.assertEqual(r["semantics"]["status"],"通过")
-        self.assertIn("下游排版不增删内容元素",handoff(self.plan,self.path,r))
+        self.assertIn("排版环节可自由安排页码、角标、来源行与阅读导航",handoff(self.plan,self.path,r))
         self.plan["deck"]["pages"][0]["goal"]+="另作比较。"
         with self.assertRaisesRegex(ValueError,"不对应"):
             handoff(self.plan,self.path,r)

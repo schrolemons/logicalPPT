@@ -3,13 +3,11 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from tree_catalog import (CANVAS_RULES, FUNCTION_WORDS, GRAMMAR, PATTERNS, QUESTION_PARTS, VAGUE_ACTIONS,
+from tree_catalog import (CANVAS_RULES, PATTERNS, QUESTION_PARTS, VAGUE_ACTIONS,
                           VERB_CLASSES, required_edges, role_regex)
 
 QUESTIONNAIRE=Path(__file__).resolve().parents[1]/"references"/"论文解构问卷.md"
 IDENTIFIER=re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
-GLUE=re.compile(r"(?:[\s\d、。，；：！？,.?!:;（）()《》“”‘’\-–—%％·+=/]"
-                +"|"+"|".join(map(re.escape,sorted(FUNCTION_WORDS,key=len,reverse=True)))+")*")
 
 def questionnaire():
     source=QUESTIONNAIRE.read_text(encoding="utf-8-sig")
@@ -65,7 +63,7 @@ def spans(tokens,lexicon):
                            "subscript":identifier if kind=="n" else str(entry.get("type",""))}
 
 def surface(clause,lexicon):
-    return "".join(s["text"] for s in spans(clause.get("tokens"),lexicon))
+    return clause["text"] if isinstance(clause.get("text"),str) else "".join(s["text"] for s in spans(clause.get("tokens"),lexicon))
 
 class Check:
     def __init__(self,plan,base):
@@ -129,45 +127,18 @@ class Check:
 
     def clause(self,row,where):
         c=record(row)
-        mode=c.get("mode")
-        from discourse_units import STRUCTURAL,phrase_grammars
-        structural=c.get("unitKind") in STRUCTURAL
-        if not structural:
-            self.require(mode in ("举例","讲道理"),where,"说明本句是举例或讲道理。")
-        pattern=c.get("grammar")
-        if not structural:
-            self.require(isinstance(pattern,str) and (pattern in GRAMMAR or pattern=="复句"),where,"登记句法范式。")
-        words=items(c.get("tokens"))
-        roles=[]
-        for i,word in enumerate(words):
+        # Legacy drafts may carry explicit terms. Raw screen text needs no annotations.
+        for i,word in enumerate(items(c.get("tokens"))):
             if isinstance(word,str):
-                hidden=[r["word"] for r in (*self.nouns.values(),*self.verbs.values())
-                        if isinstance(r,dict) and text(r.get("word")) and r["word"] in word]
-                self.require(not hidden,where,f"tokens[{i}] 有未标注的已登记词段：{'、'.join(hidden)}")
-                self.require(GLUE.fullmatch(word),where,f"tokens[{i}] 含未登记的实词「{word}」。名词或动词须绑定词库。")
                 continue
-            if not self.require(isinstance(word,dict) and len(word)==1,where,f"tokens[{i}] 须是普通文字或单一名词/动词标记。"):
-                continue
-            role,identifier=next(iter(word.items()))
-            roles.append(role)
-            bank=self.nouns if role=="n" else self.verbs if role=="v" else {}
-            if self.require(name(identifier) and identifier in bank,where,f"tokens[{i}] 未绑定预先登记的词元。") and role=="v":
-                if mode=="举例":
-                    self.require(record(bank[identifier]).get("type")=="精确",where,"例句须用精确动作。")
-        got=" ".join(roles)
-        if pattern=="复句":
-            self.require(phrase_grammars(words,c.get("phrases"),GRAMMAR),where,"复句的各段须按原句顺序覆盖全部词元，分别符合登记的句式。")
-        elif not structural:
-            self.require(got in GRAMMAR.get(pattern,()) if isinstance(pattern,str) else False,where,
-                         f"句子成分顺序或数量不符（实际 {got or '空'}）。")
-        if c.get("constituents") is not None:
-            from clause_structure import structure
-            try:
-                structure(c,self.lexicon,c["constituents"])
-            except (ValueError,TypeError,KeyError) as exc:
-                self.require(False,where+".constituents",str(exc))
+            if self.require(isinstance(word,dict) and len(word)==1,where,f"tokens[{i}] 需要词库引用或文字。"):
+                role,identifier=next(iter(word.items()))
+                bank={"n":self.nouns,"v":self.verbs}.get(role,{})
+                self.require(name(identifier) and identifier in bank,where,f"tokens[{i}] 引用了不存在的词元。")
         result=surface(c,self.lexicon)
         self.require(text(result),where,"填写完整分句。")
+        from reading_aids import is_aid
+        self.require(not is_aid(result,c.get("unitKind")),where,"页码、角标和来源行属于排版辅助信息，不作为论证成员。")
         from discourse_units import source_units
         self.require(len(source_units(result))<=1 and not result.rstrip().endswith(("，",",","、")),
                      where,"分句以句号或分号为界，逗号内的条件、动作和结果保留在同一句。")
@@ -211,6 +182,8 @@ class Check:
             term_ids=items(point.get("nouns"))
             self.require(term_ids and all(name(n) and n in self.nouns for n in term_ids),where+".opens",
                          "承接对象必须来自名词库。")
+        from discourse_labels import echo_goal
+        self.require(not echo_goal(row.get("goal"),[record(v).get("need") for v in opens.values()]),where+".goal","目标须写本项要建立的判断，承接点写仍待解决的问题。")
         if level=="clause":
             self.require(bool(positions),where+".position","独立分句也填写 self 的逻辑位置。")
             screen=self.clause(row,where)
@@ -222,7 +195,7 @@ class Check:
         if level=="page":
             from tree_visual import pictures
             pictures(row,where,self)
-            self.fields(row,("title","speech"),where)
+            self.fields(row,("title",),where)
             headers=items(row.get("headings"))
             self.require(isinstance(row.get("headings"),list) and all(text(x) for x in headers),where+".headings","大小标题须为屏显文字。")
             screen=" ".join(s for s in [row.get("title"),*headers,*children] if text(s))
@@ -253,6 +226,12 @@ class Check:
                 continue
             nodes[nid]=row
             screens[nid]=self.node(row,level,f"{where}.{nid}")
+        from discourse_labels import echo_goal
+        for group in items(container.get("diamonds")):
+            for e in items(record(group).get("edges")):
+                a=nodes.get(record(e).get("from"),{}); b=nodes.get(record(e).get("to"),{})
+                q=record(record(a.get("opens")).get(record(e).get("point"))).get("need")
+                if q:self.require(not echo_goal(b.get("goal"),[q]),where+"."+str(b.get("id"))+".goal","下游目标重复了上游的承接问题。")
         self.diamonds(container,scope,nodes,screens,where)
         return list(screens.values())
 

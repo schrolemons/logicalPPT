@@ -1,5 +1,6 @@
 import unittest
-from clause_structure import structure
+from term_highlight import Vocabulary
+from discourse_labels import echo_goal
 from meeting_patterns import allowed,check_instance,experiment_evidence
 from tree_catalog import PATTERNS
 
@@ -33,15 +34,19 @@ class MeetingLogic(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"指标"):
             experiment_evidence(roles,nodes,lambda n:n["text"])
 
-    def test_source_clause_grammar_and_units(self):
-        lex={"nouns":{"n1":{"word":"模型"},"n2":{"word":"状态"}},"verbs":{"v1":{"word":"预测","type":"精确"}}}
-        clause={"id":"s","text":"模型预测状态。","tokens":[{"n":"n1"},{"v":"v1"},{"n":"n2"},"。"]}
-        s=structure(clause,lex)
-        self.assertEqual([a["role"] for a in s["constituents"]],["主语","谓语","宾语"])
-        self.assertEqual(s["tokens"][1]["class"],"精确")
-        with self.assertRaisesRegex(ValueError,"定位"):
-            structure(clause,lex,[("对象","动作")])
-        t=structure({"id":"x","text":"0.98","tokens":["0.98"],"cell":{"row":"模型","column":"用时"}},lex)
-        self.assertEqual(t["form"],"表格单元")
-        self.assertEqual(t["constituents"],[])
+    def test_vocabulary_paints_only_registered_terms(self):
+        lex={"nouns":{"n1":{"word":"预测误差"},"n2":{"word":"CEM"}},"verbs":{"v1":{"word":"预测"}}}
+        text="用CEM预测位置，检验预测误差；CEMX及预测器。"
+        parts=Vocabulary(lex).highlight(text)
+        self.assertEqual("".join(p["text"] for p in parts),text)
+        self.assertEqual([p["text"] for p in parts if "id" in p],["CEM","预测","预测误差"])
+        self.assertTrue(echo_goal("回答“怎么部署？”",[]))
+        self.assertTrue(echo_goal("怎么部署。",["怎样训练？；怎么部署？"]))
+        self.assertFalse(echo_goal("部署时由策略直接选动作。",["怎么部署？"]))
+
+    def test_method_leads_to_conclusion(self):
+        roles=group("主题","方法","结论")
+        check_instance("paragraph","方法与结论",roles,[("0","1"),("1","2")])
+        with self.assertRaisesRegex(ValueError,"缺边"):
+            check_instance("paragraph","方法与结论",roles,[("0","1"),("0","2")])
 if __name__=="__main__":unittest.main()

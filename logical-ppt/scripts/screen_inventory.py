@@ -52,14 +52,16 @@ def consume_joined(blocks, pieces):
                         stack.append((pos + len(t), (*used, t)))
 
 
-def compare_page(page, lexicon, visible):
-    approved = inventory(screen_items(page, lexicon))
-    rendered = inventory(visible)
+def compare_page(page, lexicon, visible, furniture=()):
+    from reading_aids import is_aid
+    approved = inventory(s for s in screen_items(page, lexicon) if not is_aid(s))
+    rendered = inventory(s for s in visible if not is_aid(s))
     identical = approved & rendered
     approved -= identical
     rendered -= identical
     consume_joined(rendered, approved)
     consume_joined(approved, rendered)
+    rendered -= inventory(furniture)
     findings = []
     for label, bag in (("缺少已登记文字", approved), ("多出或改写了屏显文字", rendered)):
         findings.extend(f"{label}「{item}」×{count}" for item, count in bag.items() if count > 0)

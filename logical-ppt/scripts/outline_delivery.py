@@ -19,7 +19,12 @@ def full_issues(plan, delivery=False):
 
 def manifest(plan, asset_base=None):
     lex=plan.get("lexicon",{})
-    result={"schema":"logicalPPT.outline/1","pages":[],"drawRelations":[]}
+    from canvas_model import compile_model
+    model=compile_model(plan)
+    result={"schema":"logicalPPT.outline/2","pages":[],"drawRelations":[],
+            "logicScopes":["页间","页内组件","段落及关键分句"],"logic":model["levels"],
+            "sourceAssets":lex.get("figures",{}),"sources":plan.get("paper",{}).get("sources",{}),
+            "production":{"mayAdd":["页码","角标","来源行","页眉页脚","阅读导航"]}}
     if asset_base is not None:
         result["assetBase"]=str(asset_base.resolve())
     pages=plan["deck"]["pages"]

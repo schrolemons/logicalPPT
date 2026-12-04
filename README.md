@@ -4,15 +4,19 @@
 
 ![从资料收集、论文解构到完整大纲及排版交接](docs/figures/outline-workflow.svg)
 
-[人类阅读版](logical-ppt/references/human-reading.md) · [新会话启动提示词](logical-ppt/references/start-prompt.md) · [四层逻辑与填写规范](logical-ppt/references/workflow-layout.md) · [下载技能包](https://github.com/schrolemons/logicalPPT/releases/latest)
+[人类阅读版](logical-ppt/references/human-reading.md) · [新会话启动提示词](logical-ppt/references/start-prompt.md) · [三处逻辑与填写规范](logical-ppt/references/workflow-layout.md) · [下载技能包](https://github.com/schrolemons/logicalPPT/releases/latest)
 
 ## 沿着论证逐层展开
 
-页间画布先展示本次研究的论证脉络。点击某页，查看该页如何用组件回答问题；继续点开组件，阅读句法、论据和衔接。右侧逻辑库列出各层可用的范式、必要角色及可选角色。只有选中绘制的关键关系会进入幻灯片。
+**正式流程从论文PDF及人工问题集出发。logicalPPT交付三处逻辑（页间、页内组件、段落内）、原素材、关键段落和重要分句。** 参考PPT的反解画布用于检验上述表达方式。页码、角标、来源行和重复导航由下游工具自行安排。
 
-![页间组织、页内组件、段落论证和分句语法的四种结构](docs/figures/four-levels.svg)
+原生形状绘制的流程图、路线和方法示意作为完整图件保留，图签与连线维持原位，组件卡按图号和区域序号定位。流程从左向右展开，先后、并行与汇合均由实际依赖决定。
 
-例如，方法总览可以分别展开训练与规划。两条支路独立讨论，随后归入共同结论。点击“分总”菱形会看到两支汇合到同一结论的图，展开某条连接可核对上游依据、承接问题与屏显回答。拥挤的图可以切换线路组，每一组内的连接分别占用通道。
+页间画布先展示本次研究的论证脉络。点击某页，查看该页如何用组件回答问题；继续点开组件，阅读带词库高亮的原文、论据和段落衔接。右侧逻辑库列出各层可用的范式、必要角色及可选角色。只有选中绘制的关键关系会进入幻灯片。
+
+![页间组织、页内组件、段落论证与术语复用](docs/figures/four-levels.svg)
+
+例如，方法总览可以分别展开训练与规划。两条支路独立讨论，随后归入共同结论。点击“分总”菱形会看到两支汇合到同一结论的图，展开某条连接可核对上游依据、承接问题与屏显回答。默认显示当前模式的全部连线。各线优先分别绕行，密集处用跨线弧区分穿过的两条线；可以单看一组线路。
 
 ## 从一个要点读懂一项设计
 
@@ -52,7 +56,7 @@ python -B logical-ppt/scripts/logic_tree.py handoff 底稿.json 内容回执.jso
 
 > 用logical-ppt读这篇论文，只交五问、逐页制作稿和口播稿，免渲染。
 
-`handoff`导出的Markdown含有排版用内容清单和要绘制的关系清单。逐页内容在此冻结，后续制作按清单逐项放置，不增删元素。
+`handoff`导出的Markdown含有排版用内容清单和要绘制的关系清单。逐页论点、数据与原素材在此确定。页码、角标、来源行等阅读辅助信息由后续制作补充。
 
 核心解释器使用Python标准库。开发和发布在Python 3.12下验证。离线VS Code扩展可从同一Release下载，在“Extensions: Install from VSIX…”中打开`pptlogic-rules.vsix`。核验扩展的开发测试还需要Node.js。
 

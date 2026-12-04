@@ -112,7 +112,10 @@ def typed_graph(owner,depth,key,nodes,edges,old,notes,source_view):
                     if not quote or quote not in source:
                         raise ValueError(f"{key}/{node['id']} 对比方向须引用该页对应比较维度的原句。")
             result.append(instance(spec["type"],bindings,rows,spec.get("axis",""),spec.get("layout")))
-        if set.union(set(),*({b["node"] for b in g["bindings"]} for g in result))!=known:
+        covered={b["node"] for g in result for b in g["bindings"]}
+        pictures={n["id"] for n in nodes if n.get("_type")=="图片"} if source_view and depth=="分句" else set()
+        references=set(notes.get("referenceOnly",{}).get(key,())) if source_view and depth=="分句" else set()
+        if not known-pictures-references<=covered or covered-known:
             raise ValueError(f"{key}的菱形未覆盖全部成员。")
     elif (source_view and depth=="分句" and len(nodes)==2 and len(edges)==1
           and edges[0]["type"]=="解释要点" and key not in modes):

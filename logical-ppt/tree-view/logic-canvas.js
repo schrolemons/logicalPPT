@@ -6,6 +6,18 @@ const LogicCanvas = (() => {
   function sv(tag,attrs){
     const el=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs||{}))el.setAttribute(k,v);return el;
   }
+  // Each rank can start only after all of its declared predecessors.
+  function stages(ids,edges){
+    const rank=new Map(), waiting=new Set(ids), parents=new Map(ids.map(id=>[id,[]]));
+    for(const e of edges)if(parents.has(e.from)&&parents.has(e.to))parents.get(e.to).push(e.from);
+    while(waiting.size){
+      const ready=[...waiting].filter(id=>parents.get(id).every(x=>rank.has(x)));
+      if(!ready.length)return null;
+      for(const id of ready){rank.set(id,Math.max(-1,...parents.get(id).map(x=>rank.get(x)))+1);waiting.delete(id);}
+    }
+    const cols=[];for(const id of ids)(cols[rank.get(id)]??=[]).push(id);
+    return cols;
+  }
   let serial=0;
   function create(host,{items,groups,flowEdges,contextQuestion,card,width=198,depth,explain,initial,save,modeBar}) {
     host.replaceChildren();
@@ -16,8 +28,13 @@ const LogicCanvas = (() => {
     const wires=sv("svg",{class:"canvaswires","aria-hidden":true});
     const defs=sv("defs");const marker=sv("marker",{id:arrow,viewBox:"0 0 10 10",markerWidth:"7",markerHeight:"7",refX:"9",refY:"5",orient:"auto-start-reverse"});
     marker.append(sv("path",{d:"M1 1 L9 5 L1 9",fill:"none",stroke:"#45666d","stroke-width":"1.5"}));defs.append(marker);wires.append(defs);world.append(wires);
-    const available={read:depth==="分句",member:groups.length>0,flow:flowEdges.length>0};
-    let mode=available[initial?.mode]?initial.mode:(available.read&&!available.member?"read":available.member?"member":"flow"), pinned=null;
+    const single=groups.length===1?groups[0]:null;
+    const processKinds=["并行处理流程","流程","推进","方法与结论","实验设置","实验解释","贡献与边界"];
+    const primary=(depth==="页间"&&!single)?null:groups.find(r=>processKinds.includes(r.label)&&r.edges.length);
+    const process=Boolean(primary);
+
+    const available={member:groups.length>0,flow:flowEdges.length>0};
+    let mode=available[initial?.mode]?initial.mode:(process||!available.member?"flow":"member"), pinned=null;
     const g=new dagre.graphlib.Graph({multigraph:true}).setGraph({rankdir:"LR",ranksep:100,nodesep:56,edgesep:18,marginx:32,marginy:32}).setDefaultEdgeLabel(()=>({}));
     const nodes=new Map(),links=[];
     function append(key,element,w,rel){
@@ -32,8 +49,8 @@ const LogicCanvas = (() => {
       const question=document.createElement("p");question.dataset.port="hook";question.textContent=contextQuestion;
       source.append(title,question);append("@scope",source,182,null);nodes.get("@scope").context=true;
     }
-    function link(a,b,kind,reason,sourcePort,targetPort){
-      const label=document.createElement("span");label.className="wire-note "+kind;label.textContent=reason;world.append(label);
+    function link(a,b,kind,reason,sourcePort,targetPort,caption=reason){
+      const label=document.createElement("span");label.className="wire-note "+kind;label.textContent=caption;world.append(label);
       const id="wire"+links.length;
       g.setEdge(a,b,{weight:kind==="flow"?1:3},id);
       links.push({a,b,kind,id,label,reason,sourcePort,targetPort});
@@ -52,13 +69,36 @@ const LogicCanvas = (() => {
         else link(id,binding.node,"member",label,"out",port);
       }
     });
-    for(const e of flowEdges)link(e.from,e.to,"flow",e.reason,e.fromPort,e.toPort);
+    for(const e of flowEdges)link(e.from,e.to,"flow",e.reason,e.fromPort,e.toPort,e.label||e.type);
+    // Size high-degree fields before layout so each line gets a separate socket.
+    const degree=new Map();
+    for(const e of links)for(const [key,port] of [[e.a,e.sourcePort],[e.b,e.targetPort]]){
+      const n=nodes.get(key),field=n.rel?n.el:n.el.querySelector('[data-port="'+CSS.escape(port)+'"]');
+      if(!field)continue;
+      const counts=degree.get(field)||{member:0,flow:0};counts[e.kind]++;degree.set(field,counts);
+      const num=Math.max(counts.member,counts.flow);
+      if(num>2)field.style.minHeight=Math.max(n.rel?48:20,(num-1)*8*(n.rel?1.5:1)+14)+"px";
+    }
+    for(const n of nodes.values()){n.h=n.el.offsetHeight;g.node(n.key).height=n.h;}
     if(items.length)dagre.layout(g);
-    const single=groups.length===1?groups[0]:null;
     const compass=single?.layout==="compass" && single.bindings.every(b=>["top","left","right","bottom"].includes(b.slot));
     const sequence=single?.label==="推进"&&single.bindings.length<=6;
     function place(n,x,y){Object.assign(g.node(n.key),{x,y});}
-    if(compass){
+    if(process){
+      const cols=stages(items.map(n=>n.id),flowEdges);
+      if(cols){
+        const gap=94,rowGap=36;
+        for(const [index,ids] of cols.entries()){
+          const height=ids.reduce((sum,id)=>sum+nodes.get(id).h,0)+(ids.length-1)*rowGap;
+          let top=-height/2;
+          for(const id of ids){
+            const node=nodes.get(id);place(node,index*(width+gap),top+node.h/2);top+=node.h+rowGap;
+          }
+        }
+        const top=Math.min(...items.map(item=>g.node(item.id).y-nodes.get(item.id).h/2));
+        groups.forEach((r,i)=>place(nodes.get(":relation:"+i),i*(width+gap),top-62));
+      }
+    }else if(compass){
       const slots=Object.fromEntries(single.bindings.map(b=>[b.slot,nodes.get(b.node)]));
       const diamond=nodes.get(":relation:0"), gap=56;
       const middleX=slots.top?width+gap+diamond.w/2:diamond.w/2;
@@ -75,7 +115,7 @@ const LogicCanvas = (() => {
       place(intro,intro.w/2,0);place(diamond,intro.w+gap+diamond.w/2,0);
       steps.forEach((n,i)=>place(n,intro.w+gap*2+diamond.w+n.w/2+i*(n.w+gap),0));
     }
-    if(contextQuestion&&(compass||sequence)){
+    if(contextQuestion&&(process||compass||sequence)){
       const others=[...nodes.values()].filter(n=>!n.context);
       const left=Math.min(...others.map(n=>g.node(n.key).x-n.w/2));
       const ctx=nodes.get("@scope");place(ctx,left-72-ctx.w/2,0);
@@ -128,23 +168,38 @@ const LogicCanvas = (() => {
       return {x:edgeX,y:n.y-n.h/2+(box.top-card.top+box.height/2)/scale};
     }
     const layersBar=document.createElement("div");layersBar.className="route-pages";host.append(layersBar);
-    let layerNo=0, layers=[], unrouted=[];
+    const bridges=sv("g",{class:"wire-bridges","aria-hidden":"true","pointer-events":"none"});wires.append(bridges);
+    let layerNo=-1, layers=[], unrouted=[];
+
     function drawLayer(){
-      const visibleEdges=new Set(layers[layerNo]?.map(row=>row.e)||[]);
+      const rows=layerNo<0?layers.flat():layers[layerNo]||[];
+      const visibleEdges=new Set(rows.map(row=>row.e));
       for(const e of links){
         const on=visibleEdges.has(e);
         e.halo.style.display=e.path.style.display=e.hit.style.display=on?"":"none";e.label.hidden=!on;
       }
+      // One small line jump marks a true crossing, with no ink shared by the two wires.
+      bridges.replaceChildren();
+      const crossings=WireRouter.crossingsFor(rows);
+      for(const row of rows){
+        const e=row.e,marks=crossings.get(e),d=WireRouter.path(row.points,marks);
+        for(const element of [e.path,e.hit,e.halo])element.setAttribute("d",d);
+        if(!marks)continue;
+        for(const spans of marks.values())for(const m of spans){
+          const hop=WireRouter.bridgePath(m.x,m.y,m.r);
+          bridges.append(sv("path",{class:"wire-jump-halo",d:hop}),sv("path",{class:"wire-jump "+e.kind,d:hop}));
+        }
+      }
       const placed=[];
-      for(const row of layers[layerNo]||[])positionLabel(row.e,row.points,row.boxes,placed);
+      for(const row of rows)positionLabel(row.e,row.points,row.boxes,placed);
       layersBar.replaceChildren();layersBar.hidden=layers.length<=1&&!unrouted.length;
       if(layers.length>1){
-        const control=(label,delta)=>{
-          const b=document.createElement("button");b.type="button";b.textContent=delta<0?"‹":"›";b.setAttribute("aria-label",label);
-          b.onclick=()=>{layerNo=(layerNo+delta+layers.length)%layers.length;clearFocus();drawLayer();};return b;
-        };
-        const count=document.createElement("span");count.textContent="线路组 "+(layerNo+1)+" / "+layers.length;
-        layersBar.append(control("上一组线路",-1),count,control("下一组线路",1));
+        const select=document.createElement("select");select.setAttribute("aria-label","选择显示的线路");
+        select.append(new Option("全部连线 · "+layers.flat().length,"-1"));
+        layers.forEach((set,i)=>select.append(new Option("单看线路组 "+(i+1)+" / "+layers.length,String(i))));
+        select.value=String(layerNo);
+        select.onchange=()=>{layerNo=Number(select.value);clearFocus();drawLayer();};
+        layersBar.append(select);
       }
       if(unrouted.length){
         const sel=document.createElement("select");sel.setAttribute("aria-label","查看受遮挡的连接");
@@ -153,14 +208,14 @@ const LogicCanvas = (() => {
         sel.onchange=()=>{if(sel.value!==""){const e=unrouted[Number(sel.value)];center(e.b);sel.value="";}};
         layersBar.append(sel);
       }
-      host.dataset.routeSets=String(layers.length);host.dataset.routeSet=String(layerNo+1);
+      host.dataset.routeSets=String(layers.length);host.dataset.routeSet=layerNo<0?"all":String(layerNo+1);
     }
     function redraw(){
       for(const row of world.querySelectorAll("[data-port]"))row.classList.remove("dock-flow-right","dock-flow-left","dock-member-left","dock-member-right");
       const active=links.filter(e=>visible(e.kind)),boxes=[...nodes.values()].filter(n=>!n.el.hidden)
         .map(n=>({l:n.x-n.w/2,t:n.y-n.h/2,r:n.x+n.w/2,b:n.y+n.h/2,node:n}));
       const ports=new Map();
-      function portId(n,port,side){return JSON.stringify([n.key,port,side]);}
+      function portId(n,port,side){return JSON.stringify([n.key,n.rel?"outline":port,side]);}
       for(const e of active){
         const a=nodes.get(e.a),b=nodes.get(e.b),sgn=b.x>=a.x?1:-1;
         for(const [node,port,side,peer] of [[a,e.sourcePort,sgn,b],[b,e.targetPort,-sgn,a]]){
@@ -171,31 +226,71 @@ const LogicCanvas = (() => {
       for(const pool of ports.values())pool.sort((a,b)=>a.y-b.y);
       function anchor(e,n,port,side){
         const pool=ports.get(portId(n,port,side)),i=pool.findIndex(v=>v.e===e);
-        const offset=(i-(pool.length-1)/2)*Math.min(8,(n.rel?26:17)/Math.max(1,pool.length-1));
+        const room=n.rel?n.h*.66:n.el.querySelector('[data-port="'+CSS.escape(port)+'"]').offsetHeight-6;
+        const offset=(i-(pool.length-1)/2)*Math.min(8,room/Math.max(1,pool.length-1));
         const pt=socket(n,port,side,e.kind);return {x:pt.x,y:pt.y+offset};
       }
-      layers=[];unrouted=[];
+      layers=[];unrouted=[];const occupied=[];
       const sorted=active.slice().sort((a,b)=>Math.abs(nodes.get(a.a).x-nodes.get(a.b).x)-Math.abs(nodes.get(b.a).x-nodes.get(b.b).x));
-      for(const e of sorted){
+      const endpoints=new Map(),leads=[];
+      for(const e of active){
         const a=nodes.get(e.a),b=nodes.get(e.b),side=b.x>=a.x?1:-1;
         const u=anchor(e,a,e.sourcePort,side),v=anchor(e,b,e.targetPort,-side);
+        endpoints.set(e,{a,b,side,u,v});
+        for(const [pt,sgn] of [[u,side],[v,-side]]){
+          const far=pt.x+sgn*24;
+          leads.push({e,h:true,pos:pt.y,lo:Math.min(far,pt.x),hi:Math.max(far,pt.x)});
+        }
+      }
+      for(const e of sorted){
+        const {a,b,side,u,v}=endpoints.get(e);
+        const reserved=occupied.concat(leads.filter(l=>l.e!==e));
         const obstacles=boxes.map(box=>{
           const pad=box.node===a||box.node===b?0:8;
           return {l:box.l-pad,t:box.t-pad,r:box.r+pad,b:box.b+pad};
         });
-        const guides=(compass||sequence)?[]:g.edge(e.a,e.b,e.id).points.slice(1,-1);
-        let points=WireRouter.route(u,v,side,-side,obstacles,layers[0]?.flatMap(row=>row.segments)||[],guides);
+        const guides=(process||compass||sequence)?[]:g.edge(e.a,e.b,e.id).points.slice(1,-1);
+        let points=WireRouter.route(u,v,side,-side,obstacles,[],guides);
+        const first=WireRouter.segments(points);
+        if(WireRouter.blocked(first,obstacles)||WireRouter.conflicts(first,reserved)){
+          points=WireRouter.corridor(u,v,side,obstacles,reserved) ||
+            WireRouter.corridor(u,v,side,obstacles,reserved,340) ||
+            WireRouter.route(u,v,side,-side,obstacles,reserved,guides);
+        }
+        const crosses=WireRouter.crossingCount(points,occupied);
+        if(crosses){
+          const outer=WireRouter.corridor(u,v,side,obstacles,reserved,420);
+          if(outer&&WireRouter.crossingCount(outer,occupied)<crosses)points=outer;
+        }
         if(WireRouter.blocked(WireRouter.segments(points),obstacles))points=WireRouter.detour(u,v,side,obstacles);
         if(!points){unrouted.push(e);e.path.removeAttribute("d");continue;}
+        // The router clears the diamond's bounds; extend the lead to its sloped, painted edge.
+        const rim=(n,pt,s)=>{
+          const yScale=Math.min(1,Math.abs(pt.y-n.y)/(n.h*.49));
+          return {x:n.x+s*n.w*.493*(1-yScale),y:pt.y};
+        };
+        if(a.rel)points.unshift(rim(a,u,side));
+        if(b.rel)points.push(rim(b,v,-side));
+        points=WireRouter.simplify(points);
         const segments=WireRouter.segments(points);
+        occupied.push(...segments);
         let layer=layers.find(current=>current.every(row=>!WireRouter.conflicts(segments,row.segments)));
         if(!layer){layer=[];layers.push(layer);}
-        layer.push({e,points,segments,boxes});const d=WireRouter.path(points);
-        for(const element of [e.path,e.hit,e.halo])element.setAttribute("d",d);
+        layer.push({e,points,segments,boxes});
         e.path.dataset.channel=String(layers.indexOf(layer)+1);
         e.path.dataset.points=JSON.stringify(points);
       }
-      layerNo=Math.max(0,Math.min(layerNo,layers.length-1));drawLayer();
+      // Give the actual drawing an SVG viewport even when it lies far from the origin.
+      const bounds=layers.flat().flatMap(row=>row.points);
+      if(bounds.length){
+        let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
+        for(const pt of bounds){l=Math.min(l,pt.x);t=Math.min(t,pt.y);r=Math.max(r,pt.x);b=Math.max(b,pt.y);}
+        l=Math.floor(l)-10;t=Math.floor(t)-10;
+        const width=Math.ceil(r)-l+10,height=Math.ceil(b)-t+10;
+        Object.assign(wires.style,{left:l+"px",top:t+"px",width:width+"px",height:height+"px"});
+        wires.setAttribute("viewBox",[l,t,width,height].join(" "));
+      }
+      layerNo=Math.max(-1,Math.min(layerNo,layers.length-1));drawLayer();
     }
 
     function positionLabel(e,points,boxes,placed){
@@ -218,7 +313,7 @@ const LogicCanvas = (() => {
       if(best){e.label.style.left=best.x+"px";e.label.style.top=best.y+"px";placed.push(best.box);}
     }
     function setMode(next){
-      mode=next;layerNo=0;clearFocus();host.dataset.wires=mode;
+      mode=next;layerNo=-1;clearFocus();host.dataset.wires=mode;
       for(const [value,b] of modeButtons)b.setAttribute("aria-pressed",String(value===mode));
       for(const e of links){
         const on=visible(e.kind);
@@ -228,16 +323,22 @@ const LogicCanvas = (() => {
       redraw();
     }
     modeBar.replaceChildren();modeBar.hidden=Object.values(available).filter(Boolean).length<2;
-    for(const [value,name] of [["read","分句"],["member","结构"],["flow","承接"]]){
+    for(const [value,name] of [["member",depth==="分句"?"段落结构":"结构"],["flow",process?"流程":depth==="分句"?"段落承接":"承接"]]){
       if(!available[value])continue;
       const b=document.createElement("button");b.type="button";b.textContent=name;b.dataset.mode=value;
-      b.title={read:"按句法阅读原文，切换到结构或承接可逐项核对关系",member:"看各成员在菱形中承担的角色",flow:"看前后内容怎样衔接，选择连线可查看理由"}[value];
+      b.title={member:"看各成员在菱形中承担的角色",flow:"看前后内容怎样衔接，选择连线可查看理由"}[value];
       b.onclick=()=>{setMode(value);save(state());};modeButtons.set(value,b);modeBar.append(b);
+    }
+    if(process){
+      const detail=document.createElement("button");detail.type="button";detail.className="process-detail";detail.textContent="◇ "+primary.label;
+      detail.title="展开流程图";detail.onclick=()=>explain(primary,detail);modeBar.append(detail);modeBar.hidden=false;
     }
     setMode(mode);
     let x=0,y=0,k=1;
     function apply(){
       world.style.transform="translate("+x+"px,"+y+"px) scale("+k+")";
+      world.style.setProperty("--wire-width",Math.max(1.1,1.8*k)+"px");
+      world.style.setProperty("--wire-halo",Math.max(2.5,4*k)+"px");
       percent.textContent=Math.round(k*100)+"%";
     }
     function state(){
@@ -253,11 +354,11 @@ const LogicCanvas = (() => {
     function fit(full=false){
       const r=bounds(),w=area.clientWidth,h=area.clientHeight;
       const byWidth=(w-36)/Math.max(1,r.w),byHeight=(h-58)/Math.max(1,r.h);
-      const small=(compass||sequence||nodes.size<=6);
-      k=full?Math.max(.035,Math.min(1.04,byWidth,byHeight)):small?Math.max(.78,Math.min(1,byWidth,byHeight)):1;
+      const small=(depth!=="页间"||compass||sequence||nodes.size<=6);
+      k=full?Math.max(.035,Math.min(1.04,byWidth,byHeight)):small?Math.max(w<600?.7:.52,Math.min(1,byWidth,byHeight)):1;
       const first=items.length?nodes.get(items[0].id):null;
       x=full||r.w*k+36<=w?(w-r.w*k)/2-r.l*k:24-(first?first.x-first.w/2:r.l)*k;
-      y=full||r.h*k+52<=h?(h-r.h*k)/2-r.t*k:(first?h/2-first.y*k:24-r.t*k);
+      y=full||r.h*k+52<=h?(h-r.h*k)/2-r.t*k:(depth==="页间"&&first?h/2-first.y*k:24-r.t*k);
       apply();save(state());
     }
     function zoom(factor,px=area.clientWidth/2,py=area.clientHeight/2){
@@ -330,8 +431,18 @@ const LogicCanvas = (() => {
     let last=area.clientWidth;
     const observer=new ResizeObserver(()=>{if(!area.isConnected){observer.disconnect();return;}
       const w=area.clientWidth;if(last>0 && w>0 && last!==w){x+=(w-last)/2;apply();}last=w;});
+    const cardObserver=new ResizeObserver(entries=>{
+      let changed=false;
+      for(const {target} of entries){
+        const n=nodes.get(target.dataset.graphKey),height=target.offsetHeight;
+        if(!n||!height||height===n.h)continue;
+        n.h=height;target.style.top=n.y-n.h/2+"px";changed=true;
+      }
+      if(changed)scheduleDraw();
+    });
+    for(const n of nodes.values())cardObserver.observe(n.el);
     observer.observe(area);
-    return {center,state,fit,nodes,dispose(){observer.disconnect();if(frame)cancelAnimationFrame(frame);}};
+    return {center,state,fit,nodes,dispose(){observer.disconnect();cardObserver.disconnect();if(frame)cancelAnimationFrame(frame);}};
   }
-  return {create};
+  return {create,stages};
 })();

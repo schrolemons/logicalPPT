@@ -48,9 +48,16 @@ def verify(plan, pptx, limit=.12):
                 if src_rect is not None and any(int(src_rect.get(k,"0")) for k in "ltrb"):continue
                 key=hashlib.sha256(arc.read(target[1])).hexdigest()
                 pics.setdefault(key,[]).append(shape)
+            from reading_aids import projected_aid
             words=[]
+            furniture=[]
             for s in shapes:
-                if s.lines:words.append(("".join(s.lines),s.box))
+                if s.lines:
+                    text="".join(s.lines)
+                    words.append((text,s.box))
+                    ph=s.node.find(".//{*}nvPr/{*}ph")
+                    if projected_aid(text,i,s.box,ph.get("type","") if ph is not None else "",s.name):
+                        furniture.append(text)
                 # A table spans multiple cells. Use each text-bearing cell's own projected bounds.
                 table=s.node.find(".//{*}tbl")
                 if table is not None:
@@ -66,7 +73,7 @@ def verify(plan, pptx, limit=.12):
                         y=bottom
             if plan.get("documentScope")=="full":
                 from screen_inventory import compare_page
-                for issue in compare_page(page,plan["lexicon"],[t for t,_ in words]):
+                for issue in compare_page(page,plan["lexicon"],[t for t,_ in words],furniture):
                     errors.append(f"P{i:02} {issue}")
             has_table=any(s.node.find(".//{*}tbl") is not None for s in shapes)
             has_peer_group=any(c.get("parallel") for c in page["components"]) or any(

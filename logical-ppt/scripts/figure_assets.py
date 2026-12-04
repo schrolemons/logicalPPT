@@ -24,7 +24,7 @@ def page_assets(page, figures, render):
     for fid,hosts in owners.items():
         fig=figures.get(fid,{})
         regions=[]
-        for part_id,part in fig.get("parts",{}).items():
+        for number,(part_id,part) in enumerate(fig.get("parts",{}).items(),1):
             links=[*part.get("links",[]),*(link for host in hosts for link in host.get("ui",{}).get("bindings",[])
                     if link.get("part")==part_id and link.get("figure")==fid)]
             targets=[]
@@ -48,9 +48,9 @@ def page_assets(page, figures, render):
                 if len(eligible)==1:
                     target={"component":eligible[0],"quote":quote}
                     if target not in targets:targets.append(target)
-            regions.append({"id":part_id,"label":part.get("label",part_id),"box":part.get("box"),"targets":targets,
+            regions.append({"id":part_id,"number":number,"label":part.get("label",part_id),"box":part.get("box"),"sourceConnections":part.get("sourceConnections",[]),"members":part.get("members",[]),"shapeLabels":part.get("shapeLabels",[]),"targets":targets,
                             "status":part.get("status") or ("对应" if targets else "未绑定"),"reason":part.get("reason","")})
-        result.append({"id":fid,"title":fig.get("word") or fig.get("purpose") or fid,"source":fig.get("locator",""),
+        result.append({"id":fid,"kind":fig.get("kind","图片"),"creator":fig.get("creator",""),"title":fig.get("word") or fig.get("purpose") or fid,"source":fig.get("locator",""),
                        "file":fig.get("file",""),"sha256":fig.get("sha256",""),
                        "regions":regions})
     return result
@@ -67,7 +67,7 @@ def detach_legacy_pictures(levels, asset_pages):
                 for target in region["targets"]:
                     dest=next((n for n in page["nodes"] if n["id"]==target["component"]),None)
                     if dest is not None:
-                        dest.setdefault("figureInputs",[]).append({"asset":asset["id"],"region":region["id"],"quote":target["quote"]})
+                        dest.setdefault("figureInputs",[]).append({"asset":asset["id"],"region":region["id"],"number":region["number"],"label":region["label"],"quote":target["quote"]})
         for comp in page["nodes"]:
             key=comp["links"]["children"]
             layer=levels.get(key,{})

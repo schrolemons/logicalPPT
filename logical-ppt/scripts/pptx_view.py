@@ -262,6 +262,27 @@ def extract(source, profile):
     for page in pages:
         for comp in page["components"]:
             merge_units(comp,notes,"page:"+page["id"]+"/component:"+comp["id"],lambda s:tokens(s,terms,pattern))
+    from reading_aids import is_aid
+    for page in pages:
+        for comp in page["components"]:
+            kept=[s for s in comp["clauses"] if not is_aid(s.get("text"),s.get("unitKind"))]
+            ids={s["id"] for s in kept};comp["clauses"]=kept
+            comp["edges"]=[e for e in comp["edges"] if e["from"] in ids and e["to"] in ids]
+    from shape_figures import attach
+    for figure in profile.get("shapeFigures",[]):
+        page=next(p for p in pages if p["id"]==figure["page"])
+        attach(page,lex,figure)
+    for page in pages:
+        for comp in page["components"]:
+            reviewed=profile.get("reviewedParagraphEdges",{}).get(comp["id"])
+            if reviewed is None:continue
+            valid={s["id"] for s in comp["clauses"]};seen=set()
+            for link in reviewed:
+                pair=(link["from"],link["to"])
+                if not set(pair)<=valid or pair in seen or pair[0]==pair[1] or not link.get("reason"):
+                    raise ValueError(f"{comp['id']} 段落连线缺少原文节点、理由或方向不唯一。")
+                seen.add(pair)
+            comp["edges"]=deepcopy(reviewed)
     return {"view":"pptx","paper":{"title":profile.get("title",source.stem),"file":source.name},
             "canvasNotes":notes,"lexicon":lex,"deck":{"pages":pages,"edges":links,"relationGroups":profile.get("graph_groups",{}).get("deck",[])}}
 
