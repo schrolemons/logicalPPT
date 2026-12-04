@@ -130,9 +130,13 @@ class Check:
     def clause(self,row,where):
         c=record(row)
         mode=c.get("mode")
-        self.require(mode in ("举例","讲道理"),where,"说明本句是举例或讲道理。")
+        from discourse_units import STRUCTURAL,phrase_grammars
+        structural=c.get("unitKind") in STRUCTURAL
+        if not structural:
+            self.require(mode in ("举例","讲道理"),where,"说明本句是举例或讲道理。")
         pattern=c.get("grammar")
-        self.require(isinstance(pattern,str) and pattern in GRAMMAR,where,"登记句法范式。")
+        if not structural:
+            self.require(isinstance(pattern,str) and (pattern in GRAMMAR or pattern=="复句"),where,"登记句法范式。")
         words=items(c.get("tokens"))
         roles=[]
         for i,word in enumerate(words):
@@ -151,8 +155,11 @@ class Check:
                 if mode=="举例":
                     self.require(record(bank[identifier]).get("type")=="精确",where,"例句须用精确动作。")
         got=" ".join(roles)
-        self.require(got in GRAMMAR.get(pattern,()) if isinstance(pattern,str) else False,where,
-                     f"句子成分顺序或数量不符（实际 {got or '空'}）。")
+        if pattern=="复句":
+            self.require(phrase_grammars(words,c.get("phrases"),GRAMMAR),where,"复句的各段须按原句顺序覆盖全部词元，分别符合登记的句式。")
+        elif not structural:
+            self.require(got in GRAMMAR.get(pattern,()) if isinstance(pattern,str) else False,where,
+                         f"句子成分顺序或数量不符（实际 {got or '空'}）。")
         if c.get("constituents") is not None:
             from clause_structure import structure
             try:
@@ -161,6 +168,9 @@ class Check:
                 self.require(False,where+".constituents",str(exc))
         result=surface(c,self.lexicon)
         self.require(text(result),where,"填写完整分句。")
+        from discourse_units import source_units
+        self.require(len(source_units(result))<=1 and not result.rstrip().endswith(("，",",","、")),
+                     where,"分句以句号或分号为界，逗号内的条件、动作和结果保留在同一句。")
         return result
 
     def answers(self):

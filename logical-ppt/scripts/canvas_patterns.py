@@ -114,6 +114,10 @@ def typed_graph(owner,depth,key,nodes,edges,old,notes,source_view):
             result.append(instance(spec["type"],bindings,rows,spec.get("axis",""),spec.get("layout")))
         if set.union(set(),*({b["node"] for b in g["bindings"]} for g in result))!=known:
             raise ValueError(f"{key}的菱形未覆盖全部成员。")
+    elif (source_view and depth=="分句" and len(nodes)==2 and len(edges)==1
+          and edges[0]["type"]=="解释要点" and key not in modes):
+        e=edges[0]
+        result=[instance("要点释义",[{"node":e["from"],"role":"要点名"},{"node":e["to"],"role":"具体含义"}],[e["id"]])]
     elif source_view and key in modes:
         result=[auto(modes[key],ids,edges)]
     elif owner.get("diamonds"):
@@ -160,13 +164,13 @@ def typed_graph(owner,depth,key,nodes,edges,old,notes,source_view):
             def visible(item):
                 return " ".join([item.get("title",""),item.get("text","")]+[c.get("text","") for comp in [item,*item.get("components",[])] for c in comp.get("clauses",[])])
             experiment_evidence(g["bindings"],{n["id"]:n for n in nodes},visible)
-        if depth=="页间" and g["label"] in ("总分","分总","总分总"):
+        if g["label"] in ("总分","分总","总分总"):
             head=[b["node"] for b in g["bindings"] if b["role"]=="类别总起"]
             branches=[b["node"] for b in g["bindings"] if b["role"] in ("分项","分项依据")]
             tail=[b["node"] for b in g["bindings"] if b["role"]=="归纳结论"]
             required={(h,b) for h in head for b in branches}|{(b,t) for b in branches for t in tail}
             if required!={(by_id[i]["from"],by_id[i]["to"]) for i in g["edgeIds"]}:
-                raise ValueError(f"{key}/{g['label']} 的边应逐一展开各分项或逐一支撑归结。")
+                raise ValueError(f"{key}/{g['label']} 的分项须同级并列，各自承接总起并分别支撑归结。收窄、释义、流程处理应独立建块。")
         if g["label"]=="推进":
             order=[b["node"] for b in g["bindings"]]
             actual=[(by_id[eid]["from"],by_id[eid]["to"]) for eid in g["edgeIds"]]

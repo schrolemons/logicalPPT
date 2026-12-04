@@ -6,6 +6,8 @@ import io
 import json
 import re
 from pathlib import Path
+from copy import deepcopy
+from discourse_units import flatten, source_units, merge_units
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE as ShapeType
 from PIL import Image
@@ -28,7 +30,7 @@ def picture(shape):
         img.save(buffer, "PNG")
         return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
-def split_lines(text):
+def _indexed_chunks(text):
     parts=[]
     for match in CLAUSE.finditer(text):
         part=match.group().strip()
@@ -36,6 +38,9 @@ def split_lines(text):
         if parts and all(c in "”’）)]】》" for c in part):parts[-1]+=part
         else:parts.append(part)
     return parts
+
+def split_lines(text):
+    return [flatten(text[a:b]) for a,b,_ in source_units(text)]
 
 def term_index(profile):
     lex = {"nouns": {}, "verbs": {}, "figures": {}}
@@ -79,31 +84,44 @@ def make_component(slide, page_no, position, title, refs, lex, terms, pattern, p
     shapes = {s.shape_id: s for s in slide.shapes}
     def add_text(text, ref, role="屏显原文"):
         annotations = profile.get("clause_relations", {}).get(f"{page_no}:{ref}", [])
-        for sentence in split_lines(text):
-            spans = [sentence]
-            joins = []
-            for separator, relation in annotations:
-                matches = [j for j, part in enumerate(spans) if separator in part]
-                if not matches:
+        bounds=source_units(text)
+        offset=0
+        occurrence=len(comp["clauses"])
+        for chunk in _indexed_chunks(text):
+            index=text.find(chunk,offset)
+            if index < 0:
+                raise ValueError(f"P{page_no} 形状{ref} 无法在原文定位文本。")
+            offset=index+len(chunk)
+            for junit,(ustart,uend,kind) in enumerate(bounds):
+                lo,hi=max(index,ustart),min(offset,uend)
+                if lo>=hi:
                     continue
-                if len(matches) != 1:
-                    raise ValueError(f"分句界标不唯一：P{page_no} 形状{ref} {separator}")
-                j = matches[0]
-                left, right = spans[j].split(separator, 1)
-                first = left + separator[:1]
-                second = separator[1:] + right
-                if not first.strip() or not second.strip():
-                    raise ValueError(f"分句缺一端：{separator}")
-                spans[j:j+1] = [first, second]
-                joins.insert(j, relation)
-            prev = None
-            for j, part in enumerate(spans):
-                cid = f"{ident}s{len(comp['clauses'])+1}"
-                comp["clauses"].append({"id": cid, "text": part, "tokens": tokens(part,terms,pattern),
-                                        "role": role, "origin": f"P{page_no:02} · 形状{ref}"})
-                if prev:
-                    comp["edges"].append(edge(prev, cid, joins[j-1]))
-                prev = cid
+                sentence=text[lo:hi]
+                spans = [sentence]
+                joins = []
+                for separator, relation in annotations:
+                    matches = [j for j, part in enumerate(spans) if separator in part]
+                    if not matches:
+                        continue
+                    if len(matches) != 1:
+                        raise ValueError(f"分句界标不唯一：P{page_no} 形状{ref} {separator}")
+                    j = matches[0]
+                    left, right = spans[j].split(separator, 1)
+                    first = left + separator[:1]
+                    second = separator[1:] + right
+                    if not first.strip() or not second.strip():
+                        raise ValueError(f"分句缺一端：{separator}")
+                    spans[j:j+1] = [first, second]
+                    joins.insert(j, relation)
+                prev = None
+                for j, part in enumerate(spans):
+                    cid = f"{ident}s{len(comp['clauses'])+1}"
+                    comp["clauses"].append({"id": cid, "text": part, "tokens": tokens(part,terms,pattern),
+                                            "role": role, "origin": f"P{page_no:02} · 形状{ref}", "_unit":(occurrence,junit),
+                                            "_whole":flatten(text[ustart:uend]), "unitKind":kind})
+                    if prev:
+                        comp["edges"].append(edge(prev, cid, joins[j-1]))
+                    prev = cid
     for ref in refs.split():
         shape_id, _, row_index = ref.partition("@")
         shape = shapes[int(shape_id)]
@@ -240,8 +258,12 @@ def extract(source, profile):
     links = [edge(f"p{a}",f"p{b}",kind,why) for a,b,kind,why in profile.get("links",[])]
     if not profile:
         links = [edge(a["id"],b["id"],"原页序") for a,b in zip(pages,pages[1:])]
+    notes=deepcopy(profile.get("canvasNotes",{}))
+    for page in pages:
+        for comp in page["components"]:
+            merge_units(comp,notes,"page:"+page["id"]+"/component:"+comp["id"],lambda s:tokens(s,terms,pattern))
     return {"view":"pptx","paper":{"title":profile.get("title",source.stem),"file":source.name},
-            "canvasNotes":profile.get("canvasNotes",{}),"lexicon":lex,"deck":{"pages":pages,"edges":links,"relationGroups":profile.get("graph_groups",{}).get("deck",[])}}
+            "canvasNotes":notes,"lexicon":lex,"deck":{"pages":pages,"edges":links,"relationGroups":profile.get("graph_groups",{}).get("deck",[])}}
 
 def offline(plan, path):
     html = (VIEW / "index.html").read_text("utf8").replace('<link rel="stylesheet" href="/view.css">',

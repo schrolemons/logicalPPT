@@ -133,6 +133,9 @@ def compile_model(plan, *, retain_source_picture_nodes=False):
             else:
                 desc=[text_of(n,lex) or screen[cid]]
                 title=n.get("title") or meta.get("summaryTitle") or (meta.get("position","").split("·")[-1] if meta.get("position") else None)
+                if not title:
+                    local=[b.get("label") for d in ds for b in d["bindings"] if b["node"]==cid and b.get("label") and b["label"]!=b["role"]]
+                    title=next(iter(local),None)
                 if not title:title=(n.get("role") if n.get("role") not in ("屏显原文","要点名") else None) or n.get("grammar") or (inc[0]["type"] if inc else n.get("_type") or "要点")
             fidlist=n.get("figures",[])+([n["ui"]["figure"]] if n.get("ui",{}).get("figure") else [])
             node.update(summaryTitle=title,description=desc,links={
@@ -143,6 +146,15 @@ def compile_model(plan, *, retain_source_picture_nodes=False):
             if depth=="分句" and "tokens" in n:
                 from clause_structure import structure
                 node["syntax"]=structure(n,lex,n.get("constituents") or meta.get("constituents"))
+            if depth=="分句":
+                bound_roles={m["role"] for m in membership}
+                kind=n.get("unitKind","分句")
+                if n.get("sourceClauses"):kind="结构摘录"
+                elif n.get("cell") and not node.get("syntax",{}).get("constituents"):kind="表格值"
+                elif "清单主题" in bound_roles:kind="清单主题"
+                elif bound_roles & {"要点名","条目名"} and not text_of(n,lex).endswith(("。","；",";")):kind="要点名"
+                elif n.get("role")=="要点名":kind="要点名"
+                node["unitKind"]=kind
             if n.get("sourceClauses"):node["sourceClauses"]=n["sourceClauses"]
             if n.get("foldedComponents"):node["foldedComponents"]=n["foldedComponents"]
             if cid in figures:node["figure"]=cid

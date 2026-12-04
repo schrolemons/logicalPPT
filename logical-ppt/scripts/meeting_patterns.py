@@ -14,6 +14,11 @@ SHARED = {
 
 # Choose a pattern by the audience question; optional examples follow their evidenced source.
 RECIPES = {
+ "要点清单": (("paragraph",), ("清单主题?","要点名+","释义*"), []),
+ "判断与边界": (("paragraph","page"), ("当前判断","证据边界"), [("当前判断","证据边界","限制外推")]),
+ "要点释义": (("paragraph",), ("要点名","具体含义"), [("要点名","具体含义","释义")]),
+ "限制与方向": (("paragraph","page"), ("讨论对象?","当前限制","后续方向"), [("讨论对象","当前限制","限定范围"),("当前限制","后续方向","针对限制")]),
+ "并行处理流程": (("paragraph","page"), ("共享环节?","流程总览","处理要点+","流程输出"), [("共享环节","流程总览","提供共同输入"),("流程总览","处理要点","展开处理"),("处理要点","流程输出","共同产出")]),
  "知识基础": (("page","deck"), ("定义","使用方式","方法对比?","具体例子?"),
             [("定义","使用方式","用于任务"),("使用方式","方法对比","比较适用条件"),(("方法对比","使用方式"),"具体例子","代入实例")]),
  "实验解释": (("page","deck"), ("数据","描述","解读"),
@@ -38,7 +43,7 @@ def allowed(scope):
     return [*SHARED[scope], *(name for name,(layers,_,_) in RECIPES.items() if scope in layers)]
 
 def role_names(name):
-    return tuple(x.rstrip("+?") for x in RECIPES[name][1])
+    return tuple(x.rstrip("+?*") for x in RECIPES[name][1])
 
 def dependencies(name, members, roles, pairs=None):
     if len(members)!=len(set(members)) or len(members)!=len(roles):
@@ -47,12 +52,23 @@ def dependencies(name, members, roles, pairs=None):
     if any(r not in bins for r in roles):
         raise ValueError(f"{name}含未登记角色，可用：{'、'.join(bins)}。")
     for slot in RECIPES[name][1]:
-        count=len(bins[slot.rstrip("+?")])
-        if not (count>=1 if slot.endswith("+") else count<=1 if slot.endswith("?") else count==1):
+        count=len(bins[slot.rstrip("+?*")])
+        if not (count>=1 if slot.endswith("+") else True if slot.endswith("*") else count<=1 if slot.endswith("?") else count==1):
             raise ValueError(f"{name}的角色“{slot}”数量不符，实际为{count}。")
-    repeated={"方法分解":"设计分支","分项验证":"检验分支","实验归结":"实验依据"}.get(name)
+    repeated={"并行处理流程":"处理要点","要点清单":"要点名","方法分解":"设计分支","分项验证":"检验分支","实验归结":"实验依据"}.get(name)
     if repeated and len(bins[repeated])<2:
         raise ValueError(f"{name}需要至少两个不同的{repeated}。")
+    if name=="要点清单":
+        actual=list(pairs or [])
+        role=dict(zip(members,roles))
+        mapping={("清单主题","要点名"):"列出要点",("要点名","释义"):"解释该项"}
+        if any((role.get(a),role.get(b)) not in mapping for a,b in actual):
+            raise ValueError("要点清单只连接主题至要点名、要点名至本项释义。")
+        if any(sum(b==detail for _,b in actual)!=1 for detail in bins["释义"]):
+            raise ValueError("每条释义必须且只能归属一个要点。")
+        if bins["清单主题"] and any((bins["清单主题"][0],item) not in actual for item in bins["要点名"]):
+            raise ValueError("清单主题须覆盖所有要点名。")
+        return {(a,b,mapping[role[a],role[b]]) for a,b in actual}
     if name=="知识基础" and pairs is not None:
         types={("定义","使用方式"):"用于任务",("使用方式","具体例子"):"代入实例",
                ("方法对比","具体例子"):"代入实例",("使用方式","方法对比"):"比较适用条件",

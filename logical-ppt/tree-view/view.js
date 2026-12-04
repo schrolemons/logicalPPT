@@ -224,26 +224,44 @@ function relationMap(rel,level){
     box.append(el("strong",n.summaryTitle||n.screen));return box;
   };
   const edges=rel.edges||[],left=[...new Set(edges.map(e=>e.from))],right=[...new Set(edges.map(e=>e.to))];
-  function stage(A,B){
-    const row=el("div",null,"map-stage"),a=el("div",null,"map-stack"),b=el("div",null,"map-stack");
-    A.forEach(id=>a.append(chip(id)));B.forEach(id=>b.append(chip(id)));
-    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("aria-hidden","true");svg.classList.add("map-wires");
-    row.append(a,svg,b);diagram.append(row);
+  function stage(...columns){
+    const row=el("div",null,"map-stage"), rails=[], stacks=[];
+    if(columns.length>2){
+      row.classList.add("multi-stage");
+      row.style.gridTemplateColumns=columns.map(()=> "minmax(86px,1fr)").join(" minmax(22px,.23fr) ");
+    }
+    for(const ids of columns){
+      if(stacks.length){
+        const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+        svg.setAttribute("aria-hidden","true");svg.classList.add("map-wires");rails.push(svg);row.append(svg);
+      }
+      const stack=el("div",null,"map-stack");stacks.push(stack);ids.forEach(id=>stack.append(chip(id)));row.append(stack);
+    }
+    diagram.append(row);
     const reflow=()=>{
       if(!row.isConnected)return;
-      const h=row.clientHeight,w=svg.clientWidth,start=row.getBoundingClientRect().top;if(!w||!h)return;
+      const h=row.clientHeight, start=row.getBoundingClientRect().top;
       const ports=stack=>Array.from(stack.children,x=>{const r=x.getBoundingClientRect();return r.top+r.height/2-start;});
-      const l=ports(a),r=ports(b);svg.setAttribute("viewBox","0 0 "+w+" "+h);svg.replaceChildren();
-      const count=Math.max(l.length,r.length);
-      for(let i=0;i<count;i++){
-        const spread=(i-(count-1)/2)*Math.min(6,30/count);
-        const y=l.length===1?l[0]+spread:l[i],z=r.length===1?r[0]+spread:r[i];
-        const path=document.createElementNS(svg.namespaceURI,"path");
-        path.setAttribute("d",`M0 ${y} C${w*.45} ${y},${w*.55} ${z},${w-6} ${z} m-4 -3 4 3 -4 3`);svg.append(path);
-      }
+      rails.forEach((svg,k)=>{
+        const w=svg.clientWidth;if(!w||!h)return;
+        const l=ports(stacks[k]),r=ports(stacks[k+1]);svg.setAttribute("viewBox","0 0 "+w+" "+h);svg.replaceChildren();
+        const count=Math.max(l.length,r.length);
+        for(let i=0;i<count;i++){
+          const spread=(i-(count-1)/2)*Math.min(6,30/count);
+          const y=l.length===1?l[0]+spread:l[i],z=r.length===1?r[0]+spread:r[i];
+          const path=document.createElementNS(svg.namespaceURI,"path");
+          path.setAttribute("d",`M0 ${y} C${w*.45} ${y},${w*.55} ${z},${w-6} ${z} m-4 -3 4 3 -4 3`);svg.append(path);
+        }
+      });
     };
     const ro=new ResizeObserver(reflow);ro.observe(row);$("preview").addEventListener("close",()=>ro.disconnect(),{once:true});
   }
+  if(["总分总","并行处理流程"].includes(rel.label)){
+    const sequence=rel.label==="总分总"?["类别总起","分项","归纳结论"]:["共享环节","流程总览","处理要点","流程输出"];
+    const columns=sequence.map(role=>rel.bindings.filter(b=>b.role===role).map(b=>b.node)).filter(a=>a.length);
+    stage(...columns);return diagram;
+  }
+
   if(!edges.length){
     const peers=el("div",null,"peer-nodes");rel.bindings.forEach(v=>peers.append(chip(v.node)));diagram.append(peers);
   }else if(left.length===1||right.length===1){stage(left,right);}
@@ -356,6 +374,32 @@ function navigate(id,cid){
   const hash=id?"#"+id+(cid?"/"+cid:""):"";
   if(location.hash!==hash)history.replaceState(null,"",location.href.split("#")[0]+hash);
 }
+function pointList(host, level, group) {
+  host.replaceChildren();host.className="points-host";
+  const nodes=new Map(level.nodes.map(n=>[n.id,n]));
+  const links=level.edges.filter(e=>group.edgeIds.includes(e.id));
+  const panel=el("section",null,"points-panel");host.append(panel);
+  const heading=group.bindings.find(b=>b.role==="清单主题");
+  const head=el("header",null,"points-header");head.append(el("span","要点清单","map-role"));
+  head.append(el("h3",group.axis||(heading?nodes.get(heading.node).screen:"要点与释义")));panel.append(head);
+  for(const binding of group.bindings.filter(b=>b.role==="要点名")){
+    const item=nodes.get(binding.node);
+    const row=el("article",null,"point-row");row.dataset.point=item.id;
+    const linked=links.filter(e=>e.from===item.id).map(e=>nodes.get(e.to));
+    const title=linked.length?item.screen:binding.label||item.summaryTitle;
+    row.append(el("h4",title));
+    const body=el("div",null,"point-body");
+    for(const node of linked.length?linked:[item]){
+      if(node.screen!==title)body.append(el("p",node.screen));
+      if(node.syntax && (node.syntax.constituents.length||node.syntax.tokens.some(t=>t.id))){
+        const detail=el("details",null,"point-syntax");
+        detail.append(el("summary","查看句内结构"),clauseSyntax(node.syntax));body.append(detail);
+      }
+    }
+    row.append(body);panel.append(row);
+  }
+}
+
 function inside(p,cid,highlight,surface){
   popupCanvas?.dispose();
   const comp=list(p.components).find(c=>c.id===cid),key="page:"+p.id+(comp?"/component:"+comp.id:"");
@@ -366,12 +410,22 @@ function inside(p,cid,highlight,surface){
   const parent=data.logic.levels[comp?"page:"+p.id:"deck"].nodes.find(n=>n.id===(comp?comp.id:p.id));
   $("parentFields").replaceChildren(fields(parent));
   const hasAssets=assetsOf(p).length>0;
-  $("surfaces").hidden=!!comp||!hasAssets;
+  const level=data.logic.levels[key];
+  const listGroup=comp && level.diamonds.length===1 && level.diamonds[0].label==="要点清单"?level.diamonds[0]:null;
   const imageMode=!comp&&hasAssets&&surface!=="graph";
-  $("assetMode").setAttribute("aria-pressed",String(imageMode));
-  $("nodeMode").setAttribute("aria-pressed",String(!imageMode));
-  $("assetMode").onclick=()=>openPage(p.id,false,null,null,"image");
-  $("nodeMode").onclick=()=>openPage(p.id,false,null,null,"graph");
+  const listMode=listGroup&&!highlight&&surface!=="graph";
+  const primary=$("assetMode"), secondary=$("nodeMode");
+  $("surfaces").hidden=!(listGroup||!comp&&hasAssets);
+  primary.textContent=listGroup?"要点清单":"图片素材";
+  secondary.textContent=listGroup?"分句图":"组件图";
+  primary.setAttribute("aria-pressed",String(Boolean(imageMode||listMode)));
+  secondary.setAttribute("aria-pressed",String(!imageMode&&!listMode));
+  primary.onclick=()=>openPage(p.id,false,cid,null,listGroup?"list":"image");
+  secondary.onclick=()=>openPage(p.id,false,cid,null,"graph");
+  if(listMode){
+    popupCanvas=null;$("detailModes").replaceChildren();$("detailModes").hidden=true;
+    pointList($("inside"),level,listGroup);return;
+  }
   if(imageMode){
     popupCanvas=null;$("inside").className="asset-host";$("detailModes").replaceChildren();$("detailModes").hidden=true;
     figureGallery($("inside"),p);return;
@@ -385,7 +439,7 @@ function inside(p,cid,highlight,surface){
       return b;
     }
     const s=list(comp.clauses).find(s=>s.id===node.id);
-    const b=nodeCard(node,s?(s.role||s.grammar||"分句"):node.type,
+    const b=nodeCard(node,node.unitKind&&node.unitKind!=="分句"?node.unitKind:s?(s.role||s.grammar||"分句"):node.type,
       node.figure?()=>picture(node.figure,p):null,parent.goal);
     b.dataset.sid=node.id;
     if(node.figure){const im=thumb(node.figure);if(im){im.className="nodethumb";b.insertBefore(im,b.querySelector("dl"));}}
