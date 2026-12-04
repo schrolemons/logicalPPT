@@ -109,7 +109,7 @@ def indexed_edges(items, screen, strict=True):
     return edges
 
 
-def pptx_lines(path):
+def pptx_lines(path, include_graphics=False):
     """Keep paragraph boundaries, hide non-displayed shapes and fully off-slide boxes."""
     def paragraphs(shape):
         # Text runs can split a word. Explicit paragraph breaks delimit witnesses.
@@ -136,7 +136,10 @@ def pptx_lines(path):
                     if x >= size[0] or y >= size[1] or x+w <= 0 or y+h <= 0:
                         return
             if local != "grpSp":
-                yield from paragraphs(node)
+                lines = list(paragraphs(node))
+                if include_graphics and not lines and local in {"pic", "graphicFrame", "contentPart"}:
+                    yield f"[{local} {nv.get('id', '?') if nv is not None else '?'}]"
+                yield from lines
                 return
             group = True
         if local in {"extLst", "AlternateContent", "custDataLst"}:

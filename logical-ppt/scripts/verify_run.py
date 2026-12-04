@@ -59,7 +59,7 @@ def relationships(z, owner):
     part=posixpath.join(folder,"_rels",name+".rels")
     return [] if part not in z.namelist() else list(ET.fromstring(z.read(part)))
 
-def presentations_notes(path, include_sources=False):
+def presentations_notes(path, include_sources=False, *, raw=False):
     output=[]
     with ZipFile(path) as z:
         pres="ppt/presentation.xml"
@@ -78,7 +78,7 @@ def presentations_notes(path, include_sources=False):
                         val="".join(t.text or "" for t in par.findall(".//{*}t")).strip()
                         if not include_sources and val.startswith(("[补充备查]","[Sources]","[来源]")):break
                         lines.append(val)
-            output.append(normal("".join(lines)))
+            output.append("\n".join(lines).strip() if raw else normal("".join(lines)))
     return output
 
 def speech(plan,pptx,docx):
@@ -127,10 +127,19 @@ def main():
     ap.add_argument("--paper",type=Path,help="核对清单原文短引的主论文，默认同目录paper.pdf或图形清单绑定的PDF")
     ap.add_argument("--visual-manifest",type=Path,help="实际放映中的论文插图、图形关系及阶段位置；默认查找底稿同目录的visuals.json")
     ap.add_argument("--geometry",type=Path,help="可选，渲染器测得并绑定当前PPTX指纹的文本范围")
+    ap.add_argument("--speech-map",type=Path,help="实际组件与讲稿短引的核对表，默认查找底稿同目录的speech_coverage.json")
+    ap.add_argument("--speech-intent",type=Path,help="冻结的逐句预写卡，默认与口播核对表同目录")
+    ap.add_argument("--require-speech-coverage",action="store_true",help="成品缺少口播结构核对表时拒绝验收")
+    ap.add_argument("--preflight",type=Path,help="完整成品须绑定已通过的排版前回执，默认同目录storyboard.json")
     a=ap.parse_args()
+    preflight = a.preflight or a.plan.with_name("storyboard.json")
+    if a.pptx and preflight.resolve() == a.receipt.resolve():
+        ap.error("排版前与成品回执须使用不同路径")
     if a.geometry and not a.pptx:ap.error("--geometry需同时提供成品PPTX和DOCX")
     if bool(a.docx)!=bool(a.pptx):
         ap.error("成品检查需同时提供PPTX与DOCX；纯底稿检查省略两者。")
+    if (a.speech_map or a.speech_intent or a.require_speech_coverage) and not a.pptx:
+        ap.error("口播成品核验需同时提供PPTX与DOCX。")
     inputs=[a.plan,a.profile,*sorted((ROOT/"scripts").rglob("*.py"))]
     snapshot = a.source_scope or a.plan.with_name("source_scope.json")
     if snapshot.is_file():
@@ -139,6 +148,12 @@ def main():
     if paper.is_file():
         inputs.append(paper)
     visual = a.visual_manifest or a.plan.with_name("visuals.json")
+    speech_map = a.speech_map or a.plan.with_name("speech_coverage.json")
+    intent_path = a.speech_intent or speech_map.with_name("speech_intent.json")
+    if a.pptx and intent_path.is_file():
+        inputs.append(intent_path)
+    if a.pptx and speech_map.is_file():
+        inputs.append(speech_map)
     if a.pptx and (a.visual_manifest or visual.exists()):
         if visual.resolve() in {p.resolve() for p in (a.receipt, a.graph) if p}:
             ap.error("图形清单和输出文件须使用不同路径")
@@ -187,7 +202,7 @@ def main():
         messages=[f"{r['path']}: {r['detail']}" for r in result["checks"] if not r["passed"]]
         for name in ("numeric_ranges","comparison_targets","evidence_scope"):
             messages.extend(f"{name}: {r['from']}→{r['to']}「{r['claim']}」{r['reason']}"
-                            for r in result[name]["checks"] if r["status"]=="contradiction")
+                            for r in result[name]["checks"] if r["status"] in ("contradiction","needs_review"))
         logic=result["content_logic"]
         messages.extend(f"{r['code']}: {r.get('path') or r.get('line')} {r['message']}"
                         for r in logic["graph_issues"]+logic["errors"])
@@ -198,6 +213,19 @@ def main():
         record["hashes"]={str(p):hash_file(p) for p in inputs}
         plan,rules=read(a.plan),read(a.profile)
         record["pages"]=len(plan["pages"])
+        record["storyboard_inputs"]={k:record["hashes"][str(path)] for k,path in
+                                    (("plan",a.plan),("paper",paper),("scope",snapshot),("profile",a.profile)) if path.is_file()}
+        if a.pptx:
+            record["artifacts"]={"pptx":record["hashes"][str(a.pptx)],"docx":record["hashes"][str(a.docx)]}
+        full = plan.get("content_graph", {}).get("mode") == "full"
+        if full:
+            from workflow_gate import framework, prior_storyboard
+            if a.pptx:
+                if not stage("底稿先行",lambda:prior_storyboard(preflight,record["hashes"],a.plan,paper,snapshot,a.profile,(a.pptx,a.docx))):
+                    raise ValueError("ORDER_STOP: 返回底稿阶段；尚未放行成品检查。")
+                record["preflight_sha256"]=hash_file(preflight)
+            screen = screens(plan["pages"])
+            stage("框架逐项核对",lambda:framework(plan,projected(a.pptx,screen) if a.pptx else screen))
         stage("论证底稿",lambda:validate(plan,rules))
         transitions("转场底稿屏显")
         full = plan.get("content_graph", {}).get("mode") == "full"
@@ -231,6 +259,22 @@ def main():
             stage("实际投影",lambda:validate(plan,rules,visible_slides(a.pptx)))
             transitions("转场成品屏显",a.pptx)
             stage("双稿同步",lambda:speech(plan,a.pptx,a.docx))
+            if full or a.speech_map or a.speech_intent or speech_map.is_file() or a.require_speech_coverage:
+                from speech_coverage import inventory, verify as verify_speech
+                def check_speech():
+                    if not speech_map.is_file():
+                        return ["SPEECH_MAP: 缺少组件与讲稿的核对表。详见references/speech-coverage.md。"]
+                    mapping = read(speech_map)
+                    if [p["id"] for p in mapping["pages"]] != [p["id"] for p in plan["pages"]]:
+                        return ["SPEECH_PAGES: 核对表的页id或顺序与底稿不同。"]
+                    result = verify_speech(mapping,inventory(a.pptx),presentations_notes(a.pptx,raw=True),
+                                          intent=read(intent_path) if intent_path.is_file() else None,
+                                          require_intent=full or a.require_speech_coverage or mapping.get("version")==3 or bool(a.speech_intent))
+                    record["speech_coverage"] = result
+                    return result["errors"]
+                stage("口播结构",check_speech)
+            else:
+                record["speech_coverage"] = {"status":"unassessed","reason":"旧成品未登记口播结构核对表。"}
             if full:
                 from readability import verify as verify_readability
                 record["readability"]=verify_readability(a.pptx,len(plan["pages"]),a.geometry)
@@ -258,9 +302,18 @@ def main():
     record["passed"]=all(s["status"]=="passed" for s in record["stages"])
     if a.pptx and "readability" in record:
         state=record["readability"]["status"]
+        if state=="passed" and record.get("speech_coverage",{}).get("status")=="needs_review":
+            state="needs_review"
         record["delivery_status"]="failed" if not record["passed"] else state
+    if a.pptx and locals().get("full"):
+        record.setdefault("delivery_status","failed")
+        record["passed"] = record["passed"] and record["delivery_status"] == "passed"
+    record["verified_at"]=datetime.now(timezone.utc).isoformat()
     save(a.receipt,record)
     for s in record["stages"]:print(s["name"],s["status"],*s["errors"][:4],sep=" | ")
+    if "score" in record.get("speech_coverage",{}):
+        coverage=record["speech_coverage"]
+        print("口播结构评分",coverage["score"],*coverage["review"][:4],sep=" | ")
     for k in ("numeric_ranges","comparison_targets","evidence_scope"):
         for row in record.get("logic",{}).get(k,{}).get("checks",[]):
             if row["status"]=="needs_review":

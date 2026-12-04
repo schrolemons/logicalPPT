@@ -125,6 +125,9 @@ def main(argv=None):
                   "answers":{q:{role:"" for role in roles} for q,roles in QUESTIONS.items()},
                   "terms":{},"issues":{},"claims":{},"pages":[],"evidence":[],"argument_map":{},
                   "source_figures":{"atoms":{},"selected":[]},"scope_inventory":{},"branch_groups":{},
+                  "background_question":{k:{"回答":"","依据":""} for k in ("大背景痛点","领域内的背景痛点")},
+                  "audience_map":{"foundations":[],"components":[],"relations":[]},
+                  "framework_review":{k:[] for k in ("精读目录主线","设计微总结","全篇贡献","不足","未来方向")},
                   "factor_names":{},"casebook":[],"sentence_design":{"vocabulary":{},"families":[],"patterns":[]},
                   "content_graph":{"mode":"full","overview":"","sections":[
                       {"id":"basics","purpose":"foundations","title":"基础知识补充","agenda":"","items":[]},

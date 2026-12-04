@@ -11,6 +11,8 @@ import os
 from transition_screen import digest, read, save
 from content_graph import compile_graph,graph_screen
 from design_rules import load_design,design_brief
+from speech_coverage import detached_qualifiers
+from provenance import PRIORITY_TEXT
 
 ROOT=Path(__file__).resolve().parents[1]
 FRAME_NAMES={"Q1":"问题及其重要性","Q2":"已有工作的缺陷","Q3":"思路与技术挑战","Q4":"对比基线与实验结果"}
@@ -31,11 +33,20 @@ def speech_review(pages):
         for sentence in re.findall(r"[^。！？\n]+[。！？]?", page["script"]):
             if cue.search(sentence.strip()):
                 lines.append(f"- 第{number}页　{sentence.strip()}")
+        for sentence in detached_qualifiers(page["script"]):
+            lines.append(f"- 第{number}页　疑似独立限定「{sentence}」，复读上下句并确认其必要性。")
     return lines
 
 
 def build_text(plan,graph):
-    frames=[f"# {plan['paper']}｜四个阅读问题"]
+    source_policy="**取材顺序**　"+PRIORITY_TEXT+"。缺项逐级补充；笔记与原文有分歧时分别归属，论文的引语、条件与读数核对原文。"
+    frames=[f"# {plan['paper']}｜四个阅读问题",source_policy]
+    from talk_arc import resolve
+    from transition_screen import screens
+    background, _ = resolve(plan,screens(plan["pages"]))
+    if background:
+        frames.extend(["## 前置一问：这篇论文的两类问题背景是什么？"]+
+                      [f"- {label}　{answer}（{source}）" for label,(answer,source,_) in background.items()])
     for key,name in FRAME_NAMES.items():
         answers = plan["answers"][key]
         if key == "Q3" and plan.get("argument_map"):
@@ -83,9 +94,32 @@ def build_text(plan,graph):
     style=choices["presentation.style"]["value"]
     prompts=[f"# {plan['paper']}｜逐页制作提示",
         f"请用{style}的可编辑学术版式制作。下列各页的屏显单元按阅读顺序列出。保持原文数据、单位、适用范围与图表编号。将组件之间的逻辑落实到位置、分栏、连线或共用坐标。按放映宽度检查图签、箭头标签及脚注。读数挤压时先缩短图签或拆页，并保留关系和单位。原图需回到附带论文核实。页间理由用于排版判断，核心关系应从屏幕读出。逐页口播另附。"]
+    prompts.append(source_policy)
+    prompts.append("**命名空间的最小集**　只使用解释本页关系所需的对象、动作、条件和结果。沿用分层词库中的主名，近义名不轮换。把原图缩写就近对回中文；名称相近但作用不同的量，要在图中说明谁用哪个量做什么。口播沿用同名并解释关系。")
+    if plan.get("audience_map"):
+        prompts.append("**基础图和方法总览**　逐页按下列屏显依据重建关系。细讲页沿用总览里的组件名称，把技术困难、相应机制及组件交接物放进主图。")
+        prompts.append(markdown(plan["audience_map"]))
+    prompts.append("**脱稿讲解的屏显重点**　逐页对照口播。将标题或图表缺少的一句关键解释以红色粗体置于对应组件旁；"
+                   "已有完整判断时，只给决定含义的关键词加红加粗。把论据贴近它解释的图元，在既有标题或主图中提示阶段，"
+                   "注明对应的证据或实验动机。按内容选用，保留已有人工标记，避免重复标题或遮住图例。")
+    prompts.append("**多作图，图形优先**　每张正文页先确定要让观众看懂的关系，再选图和写字。可在原图叠加箭头、重点框和中文图注，动作或场景可用注明来源的GPT示意图。"
+                   "用图形呈现流程、依赖、对照和分层。小标题按需标出比较条件、分支职责或阶段变化；单图已由页标题说清时，直接标端点、箭头和读数。"
+                   "结合能支撑本页的论文原图与可编辑结构图。算例用同一场景与输入，画出不同输出并标明示意数据。")
+    prompts.append("**方法部分的词条微总结**　方法展开结束后、第四问之前保留一页独立微总结。"
+                   "按论文的实际阶段或分支分组，每项用短标签和一句具体说明收束已讲过的设计。"
+                   "页底交代后续要验证或论证的能力。")
     speech_style = choices["talk.style"]
     prompts.append("**逐页口播风格**　" + speech_style["value"] +
-                   " 定稿后从同一份正文生成演讲者备注和独立讲稿。")
+                   " 默认15–20分钟，含读图和换页。首页交代论文及核心发现，目录只定位。"
+                   " 每页第一句要接住上页的具体内容、点明标题的含义，或总起本页，再展开细节。"
+                   "略讲背景与实验的重复内容，详讲创新，保持因果、对比和承接自然连贯。"
+                   "融入关键原文，重点补充解释，简单点可以合讲。复杂页按逻辑引导观看顺序。"
+                   "按页的任务选择表达重点。比较方法时，说明各方法的主要缺点及其具体影响。"
+                   "口播要连贯、简洁，关键处精确。各小要点顺次点名再释义，相邻句登记关系和两端原句依据。"
+                   "辅助提示可只留投影，删去没有紧接说明的验证预告。"
+                   "写口播前按references/speech-intent.md定下每句的【目的】、回应上文或总起本句的依据，以及留给下文的【逻辑承接点】，再冻结预写卡。比较时试换参照，代价落实到任务后果，区分评测量与实际使用的输入。"
+                   "比较口径须在各项兑现，新路线逐项回应旧路线并说明自身代价。通则与示例分开。用v3口播结构核对表核验。"
+                   "将修订写回逐页底稿，再从同一正文生成演讲者备注和Word讲稿。")
     speech=[f"# {plan['paper']}｜逐页口播"]
     edges={e["to"]:e for e in plan["transition_contract"]["edges"]}
     elapsed=0
@@ -105,6 +139,10 @@ def build_text(plan,graph):
         topology=graph["pages"][p["id"]]
         role_name={"cover":"封面","overview":"总目录","agenda":"章节分目录","content":"正文","conclusion":"结论"}[topology["role"]]
         prompts.append(f"**原生页面角色**　{role_name}")
+        if topology["role"]=="conclusion":
+            prompts.append("**全篇结论**　回读论文结论，简要呈现整体结果、原文指出的局限和相应的未来方向；"
+                           "把作者的设想与已验证的结果讲清。最后一段用“总体来说”等总括语起笔。"
+                           "口播末句固定以“主要贡献在于”开头，紧接与投影一致的全篇贡献。")
         if topology["role"]=="overview":
             prompts.append("**目录对应**　"+"、".join(s["title"] for s in graph["sections"]))
         if topology["role"]=="agenda":
@@ -145,7 +183,7 @@ def build_text(plan,graph):
             e=edges[p["id"]]
             prompts.extend([f"**承接上页**　{p['incoming']['reason']}",
                     f"前页留下「{e['before']}」。本页让听众看到「{e['after']}」。"])
-        prompts.extend([f"**组件与关系**　{p.get('layout') or p.get('relation','')}。版式由制作层按本页内容选择，相同角色允许用自然句、图注或分支标题表达。",
+        prompts.extend([f"**组件与关系**　{p.get('layout') or p.get('relation','')}。用箭头、分组或共同参照显出关系，文字对应具体组件。版式由制作层按本页内容选择。",
             "\n".join(f"{n}. {b['anchor']}" for n,b in enumerate(p["blocks"],1))])
         for edge in p.get("component_edges",[]):
             prompts.append(f"组件{edge['from']+1}到组件{edge['to']+1}采用{edge['type']}关系。{edge['reason']}")
@@ -171,7 +209,7 @@ def build_text(plan,graph):
     if speech_style["origin"] == "template":
         review = speech_review(plan["pages"])
         if review:
-            prompts.extend(["## 口播复读", "以下原句含有常见串场或含糊口语。结合上下文确认，"
+            prompts.extend(["## 口播复读", "以下原句疑似串场、含糊口语或脱离上下句的限定。结合上下文确认，"
                             "需要修改时在原底稿写清动作、对象或比较，再同步两份讲稿。",
                             "\n".join(review)])
     speech.insert(1,f"预计合计{int(elapsed)//60}分{int(elapsed)%60}秒。")
@@ -211,6 +249,9 @@ def export(plan_path,destination):
         save(stage/"screen.json",screen)
         for name,parts in build_text(plan,graph).items():
             (stage/name).write_text("\n\n".join(parts)+"\n",encoding="utf8")
+        if graph["mode"]=="full":
+            from workflow_gate import checklist
+            (stage/"总体检查清单.md").write_text(checklist(plan),encoding="utf8")
         shutil.copy2(ROOT/"references/language.md",stage/"验证语言.md")
         source_tool=ROOT/"scripts/pptlogic.py"
         tool=stage/"pptlogic.pyz"
@@ -224,7 +265,7 @@ def export(plan_path,destination):
             "```text\npython -B pptlogic.pyz check talk.pptlogic --screen screen.json --source 论文规则.pptl --receipt 复验.json\n```\n\n"
             "制作完PowerPoint后，把文件放在本目录，并复验实际投影文字。\n\n"
             "```text\npython -B pptlogic.pyz check talk.pptlogic --pptx 汇报.pptx --receipt 成品复验.json\n```\n\n"
-            "原始回执与文件指纹在本目录。读者对论证的理解及图表在投影上的可辨性需另行核实。\n",
+            "上述命令仅复验投影。完整交付还须在技能目录运行verify_run.py，使用本包的底稿回执同时核对PPTX与DOCX，成功后用publish_verified.py发布。原始回执与文件指纹在本目录。读者对论证的理解及图表在投影上的可辨性需另行核实。\n",
             encoding="utf8")
         files={p.relative_to(stage).as_posix():digest(p) for p in sorted(stage.rglob("*")) if p.is_file()}
         save(stage/"manifest.json",{"plan_sha256":digest(plan_path),"files":files})

@@ -3,7 +3,7 @@
 python -B scripts/figure_evidence.py --manifest visual.json --pptx talk.pptx --receipt visual.receipt.json
 
 Miniature manifest (paths are relative to the manifest, slide numbers include hidden slides):
-{"pages":[{"slide":5,"title":"选择下一条边","stage":{"text":"选择","position":"top_right"},
+{"pages":[{"slide":5,"title":"选择下一条边","stage":{"text":"选择"},
  "figures":[{"kind":"original","pdf":"paper.pdf","pdf_sha256":"<64 hex>",
  "page":3,"reference":"Fig. 2(a)","crop":"fig2a.png","crop_sha256":"<64 hex>"}],
  "diagrams":[{"kind":"flow","entities":["候选边","生成树"],

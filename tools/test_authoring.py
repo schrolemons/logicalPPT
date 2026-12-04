@@ -100,6 +100,28 @@ class Authoring(unittest.TestCase):
         del p["provenance"]["entries"][-1]
         self.assertIn("ORIGIN_COVERAGE",str(origins(p)))
 
+    def test_source_priority_and_export(self):
+        from provenance import PRIORITY, PRIORITY_TEXT, LABELS, lines, speech_sources
+        materials=build_text(self.plan,self.graph)
+        for doc in ("四问.md","逐页制作提示.md"):
+            self.assertIn(PRIORITY_TEXT,"\n".join(materials[doc]))
+        def page(kind,other):
+            return {"id":"p","title":"路径长度","blocks":[{"anchor":"总长为六。"}],"script":"总长为六。",
+                    "provenance":{"legend":LABELS[kind],"entries":[
+                        {"kind":kind,"basis":"逐段求和","work":"课前笔记","locator":"第二段",
+                         "url":"https://example.org/data","units":["title","b0","s0"],"alternatives":[other]}]}}
+        for index,kind in enumerate(PRIORITY):
+            for j,other in enumerate(PRIORITY):
+                p=page(kind,other)
+                self.assertEqual(not origins(p,"content"),index<=j)
+                self.assertIn(LABELS[kind],lines(p)[0])
+                self.assertIn(LABELS[kind],speech_sources(p)[0])
+        note=page("user_note","paper")
+        del note["provenance"]["entries"][0]["work"]
+        self.assertIn("ORIGIN_NOTE",str(origins(note)))
+        invalid=page("paper","webpage")
+        self.assertIn("ORIGIN_PRIORITY",str(origins(invalid)))
+
     def test_missing_parent_and_unused_parent(self):
         t=deepcopy(self.plan)
         scope=t["branch_groups"]
