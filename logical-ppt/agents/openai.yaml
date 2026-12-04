@@ -1,4 +1,4 @@
 interface:
   display_name: "logicalPPT · 论文内容大纲"
   short_description: "核验页间、页内组件和段落内的论证，交付原素材、关键段落与重要分句。"
-  default_prompt: "请用$logical-ppt根据论文PDF及人工问题集生成组会内容大纲，附三处逻辑、原素材和关键文字，交给后续工具制作PPT。"
+  default_prompt: "请用$logical-ppt从论文原文PDF整理出组会逐页内容大纲，附原素材、关键文字和三处逻辑。如有我填写的问题集，请按其中的判断和重点组织讲解。完成后把大纲交给下游制作PPT。"
