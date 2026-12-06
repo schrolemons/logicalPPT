@@ -12,6 +12,14 @@ logicalPPT把论文整理成组会用的**逐页内容大纲**，围绕作者要
 
 logicalPPT交付从首页、目录到结论的逐页内容，包括**关键段落、重要分句、原始图表和需要绘制的逻辑关系**。程序检查缺失的连线和引文，模型再对照原文复核关键判断。确认大纲后，交给faithful等工具完成正式PPT的排版与绘图。
 
+## 问卷中的问题怎样相互引用
+
+每个节点是一道题，箭头从提供答案的问题指向引用它的问题。实线表示章内引用，虚线表示跨章引用。左侧七行保留PPT讲述顺序。
+
+![问卷的21道题与27条答题依赖，按PPT的七个章节分行展示](docs/figures/question-dependencies.png)
+
+[下载交互图](https://github.com/schrolemons/logicalPPT/raw/refs/heads/main/docs/figures/question-dependencies.html)，用浏览器打开后，点击节点可查看原题和每条箭头传递的答案。
+
 ## 画布能看出什么
 
 以LeWM组会大纲为例，沿着画布可以从整份汇报读到一句话，也可以从一幅图找到解释它的正文。
