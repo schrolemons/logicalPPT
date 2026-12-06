@@ -51,12 +51,12 @@ def handoff(data,path,receipt):
     if issues:
         raise ValueError("整篇大纲尚未齐备："+" ".join(issues))
     output=["# "+data["paper"]["title"]+" · 完整PPT内容大纲",
-            "按清单逐项放置首页、总目录至结论的全部内容，保持页序、文字、数值、素材及讲稿归属。仅绘制标记draw的关键脉络，其他关系用于审稿。排版环节可自由安排页码、角标、来源行与阅读导航。",
+            "按逐页大纲放置已选的屏显内容，解构表供汇报人阅读和备答，保持页序、文字、数值、素材及讲稿归属。仅绘制标记draw的关键脉络，其他关系用于审稿。排版环节可自由安排页码、角标、来源行与阅读导航。",
             "由faithful按清单放置屏显文字、表格和已选图片，保留登记的裁图范围、标注、图例、单位及比较条件。",
             "强调词交由排版工具处理。另有逐页讲稿时写入对应的演讲者备注。页目的、审稿连线和资料定位供制作时核对。"]
     materials=record(data.get("materials"))
     output.extend("用户要求　"+s for s in items(materials.get("requirements")))
-    output.extend("论文黑体标题　"+s for s in items(materials.get("bold_headings")))
+    output.extend("原文标题备查　"+s for s in items(materials.get("bold_headings")))
     lex=data["lexicon"]
     for page in data["deck"]["pages"]:
         output.append(f"## {page['title']}")
@@ -202,6 +202,9 @@ def main():
         if key=="handoff":
             child.add_argument("receipt",type=Path)
             child.add_argument("output",type=Path)
+    sheet=subs.add_parser("reading-sheet",help="按原题导出给汇报人阅读、查证与备答的Markdown解构表")
+    sheet.add_argument("draft",type=Path)
+    sheet.add_argument("output",type=Path)
     graph=subs.add_parser("question-tree",help="导出问卷的作答依赖、词元、动作和讲述章序")
     graph.add_argument("output",type=Path)
     blanks=subs.add_parser("blanks",help="按已登记的对象展开必答行，保留已填答案")
@@ -236,6 +239,12 @@ def main():
             server(arg.draft.resolve(),arg.port)
             return 0
         data=load(arg.draft)
+        if arg.command=="reading-sheet":
+            from reading_sheet import reading_sheet
+            content=reading_sheet(data,arg.draft)
+            with arg.output.open("x",encoding="utf8") as file:
+                file.write(content)
+            return 0
         if arg.command=="handoff":
             brief=handoff(data,arg.draft,load(arg.receipt))
             with arg.output.open("x",encoding="utf8") as file:

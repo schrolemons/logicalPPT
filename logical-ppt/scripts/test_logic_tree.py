@@ -130,6 +130,18 @@ class LogicTreeTests(unittest.TestCase):
         d["edges"].append({"from":"p1","to":"p4","type":"展开","point":"verify","answer":"执行端读取任务队列"})
         self.assertEqual(self.errors(),"")
 
+    def test_reading_sheet_is_complete_without_slides(self):
+        from reading_sheet import reading_sheet
+        self.plan["deck"]={"pages":[]}
+        sheet=reading_sheet(self.plan,self.path)
+        self.assertEqual(sheet.count("\n### "),len(questionnaire()[1]))
+        self.assertIn("短任务写入计数 · 成立条件",sheet)
+        self.assertIn("所选基线、指标或条件及理由",sheet)
+        self.assertIn("示例材料第3行",sheet)
+        del self.plan["answers"]["q18"]["成立条件"]["rows"]["count"]
+        with self.assertRaisesRegex(ValueError,r"q18\.成立条件\.count"):
+            reading_sheet(self.plan,self.path)
+
     def test_llm_tasks_and_digest_gate(self):
         kinds=Counter()
         def accepted(payload):
@@ -165,7 +177,12 @@ class LogicTreeTests(unittest.TestCase):
         self.assertTrue(r["structure"]["ok"],r["structure"]["errors"])
         self.assertTrue({"问答","逻辑边","前缀提问","分句","菱形范式","章节归属"} <= set(kinds))
         self.assertEqual(r["semantics"]["status"],"通过")
-        self.assertIn("排版环节可自由安排页码、角标、来源行与阅读导航",handoff(self.plan,self.path,r))
+        brief=handoff(self.plan,self.path,r)
+        self.assertIn("排版环节可自由安排页码、角标、来源行与阅读导航",brief)
+        from reading_sheet import reading_sheet
+        reason=self.plan["answers"]["q17"]["所选基线、指标或条件及理由"]["rows"]["count"]["clauses"][0]["text"]
+        self.assertIn(reason,reading_sheet(self.plan,self.path))
+        self.assertNotIn(reason,brief)
         self.plan["deck"]["pages"][0]["goal"]+="另作比较。"
         with self.assertRaisesRegex(ValueError,"不对应"):
             handoff(self.plan,self.path,r)

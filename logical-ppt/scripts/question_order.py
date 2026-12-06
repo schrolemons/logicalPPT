@@ -60,6 +60,7 @@ def review_order(plan, questions, lexicon, tasks=None):
             covered.add(section)
         if tasks is not None and screens:
             tasks.append({"id":"chapter."+str(index),"kind":"章节归属","section":section,"title":page.get("title"),
+                          "requirements":plan.get("materials",{}).get("requirements",[]) if isinstance(plan.get("materials"),dict) else [],
                           "headings":page.get("headings",[]),"components":screens,"speech":page.get("speech",""),
                           "evidence":page.get("evidence",[])})
     for section in sections:
