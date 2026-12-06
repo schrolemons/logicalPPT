@@ -1,6 +1,7 @@
 import copy
 import tempfile
 import unittest
+from unittest.mock import patch
 from collections import Counter
 from pathlib import Path
 
@@ -28,6 +29,51 @@ class LogicTreeTests(unittest.TestCase):
         self.assertFalse(self.errors("answers"))
         self.plan["answers"]["q02"]["图库"]["clauses"]=[]
         self.assertIn("本子问缺少回答",self.errors("answers"))
+
+    def test_form_reordering_keeps_each_questions_own_parts(self):
+        import tree_check
+        lines=tree_check.QUESTIONNAIRE.read_text(encoding="utf-8-sig").splitlines()
+        a,b=[i for i,line in enumerate(lines) if line.startswith("- ")][:2]
+        lines[a],lines[b]=lines[b],lines[a]
+        form=self.base/"reordered.md"
+        form.write_text("\n".join(lines),encoding="utf8")
+        with patch.object(tree_check,"QUESTIONNAIRE",form):
+            self.assertEqual(questionnaire()[1][0]["parts"],["最小词库","图库"])
+            lines[a]=lines[b]
+            form.write_text("\n".join(lines),encoding="utf8")
+            with self.assertRaisesRegex(ValueError,"题干重复"):
+                questionnaire()
+
+    def test_revised_questions_reject_missing_answers_and_obsolete_revisions(self):
+        _,questions=questionnaire()
+        expected={"q04":"说明思路的形象例子","q05":"研究动机或启发来源",
+                  "q06":"宏观问题或总体挑战","q08":"未解决小问题对实际任务的影响",
+                  "q11":"具体改变及其作用","q13":"步骤如何解决前述难点",
+                  "q15":"与已有路线的差异（如有）","q16":"实验环境","q19":"研究问题的答案"}
+        self.assertIn("【方法/主要贡献】",questions[10]["section"])
+        for qid,part in expected.items():
+            with self.subTest(part=part):
+                answer=self.plan["answers"][qid].pop(part)
+                errors=validate(self.plan,self.path,"answers")["structure"]["errors"]
+                self.assertTrue(any(e["at"]==f"{qid}.{part}" for e in errors))
+                self.plan["answers"][qid][part]=answer
+        self.plan["questionnaire"]="older-form-with-the-same-question-count"
+        self.assertIn("问卷版本变更",self.errors("answers"))
+
+    def test_review_receives_relevant_answers_and_their_evidence(self):
+        reviewed={}
+        def accept(batch):
+            for task in batch["checks"]:
+                reviewed[task["part"]]=task
+                for related in task.get("context",[]):
+                    self.assertTrue(set(related["evidence"])<=set(batch["sources"]))
+            return {"findings":[{"id":t["id"],"status":"成立","reason":"测试回执"} for t in batch["checks"]]}
+        result=validate(self.plan,self.path,"answers",with_llm=True,provider=accept)
+        self.assertEqual(result["semantics"]["status"],"通过")
+        for part,required in [("研究问题的答案","具体研究目标"),("步骤如何解决前述难点","改变对应的技术难点"),
+                              ("与已有路线的差异（如有）","逐路线做法")]:
+            context={x["part"]:x["answer"] for x in reviewed[part]["context"]}
+            self.assertEqual(context[required],reviewed[required]["answer"])
 
     def test_demo_structure(self):
         self.assertEqual(self.errors(),"")

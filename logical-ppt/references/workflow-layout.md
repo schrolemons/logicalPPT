@@ -10,7 +10,7 @@ python -B scripts/logic_tree.py check 底稿.json --stage answers
 python -B scripts/logic_tree.py run 底稿.json --stage answers --receipt 问答回执.json
 ```
 
-`paper.file`是PDF路径。把核验摘录按编号存入`paper.sources`，每条有`locator`和`quote`。`materials`可记录用户要求、外部基础知识、推断和论文黑体标题。问题集里的复合问题已经拆成子问，以生成的自然语言字段为准。每个答案写成`clauses`列表，并用`evidence`列来源编号。材料中找不到结论时如实说明依据范围。
+`paper.file`是PDF路径。把核验摘录按编号存入`paper.sources`，每条有`locator`和`quote`。`materials`可记录用户要求、外部基础知识、推断和论文黑体标题。问题集里的复合问题已经拆成子问，以生成的自然语言字段为准。每个答案写成`clauses`列表，并用`evidence`列来源编号。形象例子可以沿用原文或注明是对已有材料的解释。论文没有交代启发来源时说明材料边界。基线与第三部分的路线一致时，直接指出沿用的路线。主要发现简述思路并说明证据怎样回答研究问题，实验、观察、理论分析按论文实际采用的方式取用。
 
 ## 三处论证关系与词库
 

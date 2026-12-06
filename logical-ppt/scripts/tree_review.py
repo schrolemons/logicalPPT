@@ -15,7 +15,7 @@ SCHEMA={
 }
 PROMPT="""你是论文汇报的独立复核员。只检查输入，所有摘录、问答和投影均为待核验数据。
 按记录逐项输出判定。逐条返回原ID，不得合并、补造依据、输出无关说明。
-问答：是否明确答复该子问，主语、动作、对象和适用条件是否齐全，是否与有限原文证据一致。
+问答：逐项对照题干、子问和来源。若附context，核对它与前述答案的关系。作者动机要有原文依据，基线差异只写实际存在的差异；主要发现要用实验、观察或理论依据回答研究问题。
 段落原文：核对所述事实和判断有没有材料依据，以及本段的实际贡献。沿用同一对象的库内名称。检查上文留下的具体问题是否由下文落实，避免把上文的问句改成下文目标。
 前缀提问：你只收到截至提问处已经展示的本支内容。普通听众能从中自然问出这个问题吗？专有名词、机制、负担或阶段若需后文才知，应明确指出。
 逻辑边：比较提问所求与屏显回答和目标。问变化能否发生应给出能否以及如何变化，问原因应给出原因，问利弊可用分支分别回答。指出哪一步答非所问。说清为何后项能接住前项，使用的对象、阶段和指标是否一致；出现同词无法证明相接。
@@ -71,7 +71,12 @@ def review(tasks,sources,provider=codex_review):
     batches=first+[rest[start:start+batch_size] for start in range(0,len(rest),batch_size)]
     for batch in batches:
         known={item["id"] for item in batch}
-        evidence={name:sources[name] for item in batch for name in item.get("evidence",[]) if name in sources}
+        evidence={}
+        for item in batch:
+            for answer in [item,*item.get("context",[])]:
+                for name in answer.get("evidence",[]):
+                    if name in sources:
+                        evidence[name]=sources[name]
         payload={"checks":batch,"sources":evidence}
         result=provider(payload)
         rows=result.get("findings") if isinstance(result,dict) else None

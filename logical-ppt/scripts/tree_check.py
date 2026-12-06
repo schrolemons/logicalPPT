@@ -3,7 +3,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from tree_catalog import (CANVAS_RULES, PATTERNS, QUESTION_PARTS, VAGUE_ACTIONS,
+from tree_catalog import (ANSWER_CONTEXT, CANVAS_RULES, PATTERNS, QUESTION_PARTS, VAGUE_ACTIONS,
                           VERB_CLASSES, required_edges, role_regex)
 
 QUESTIONNAIRE=Path(__file__).resolve().parents[1]/"references"/"论文解构问卷.md"
@@ -12,17 +12,24 @@ IDENTIFIER=re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 def questionnaire():
     source=QUESTIONNAIRE.read_text(encoding="utf-8-sig")
     questions=[]
+    seen=set()
     heading=""
     for line in source.splitlines():
         if line.startswith("## "):
             heading=line[3:].strip()
         elif line.startswith("- "):
-            questions.append((heading,line[2:].replace("**","")))
-    if len(questions)!=len(QUESTION_PARTS):
-        raise ValueError("问卷与子问库数量不一致。更新问卷时同步维护子问库。")
-    revision=hashlib.sha256(source.encode()).hexdigest()
-    return revision,[{"id":f"q{i:02}","section":section,"question":question,"parts":list(parts)}
-                     for i,((section,question),parts) in enumerate(zip(questions,QUESTION_PARTS),1)]
+            question=line[2:].replace("**","").strip()
+            if question not in QUESTION_PARTS:
+                raise ValueError(f"未登记子问，请核对「{heading}」中的题干：{question}")
+            if question in seen:
+                raise ValueError(f"问卷中的题干重复：{question}")
+            seen.add(question)
+            questions.append({"id":f"q{len(questions)+1:02}","section":heading,
+                              "question":question,"parts":list(QUESTION_PARTS[question])})
+    missing=QUESTION_PARTS.keys()-seen
+    if missing:
+        raise ValueError("子问库仍含问卷未使用的题干："+"、".join(sorted(missing)))
+    return hashlib.sha256(source.encode()).hexdigest(),questions
 
 def load(path):
     return json.loads(Path(path).read_text("utf-8-sig"))
@@ -149,6 +156,7 @@ class Check:
         self.require(self.plan.get("questionnaire")==revision,"questionnaire","问卷版本变更，请重新导出并匹配子问。")
         received=record(self.plan.get("answers"))
         self.require(set(received)=={q["id"] for q in questions},"answers","题目编号必须与人工问卷一一对应。")
+        answer_tasks={}
         for q in questions:
             qid=q["id"]
             provided=record(received.get(qid))
@@ -160,8 +168,15 @@ class Check:
                 self.require(bool(clauses),where,"本子问缺少回答。")
                 words=[self.clause(c,f"{where}.clauses[{i}]") for i,c in enumerate(clauses,1)]
                 ids=self.refs(answer.get("evidence"),where+".evidence")
-                self.tasks.append({"id":where,"kind":"问答","question":q["question"],"part":part,
-                                   "answer":"".join(words),"evidence":ids})
+                task={"id":where,"kind":"问答","question":q["question"],"part":part,
+                      "answer":"".join(words),"evidence":ids}
+                self.tasks.append(task)
+                answer_tasks[part]=task
+        for part,inputs in ANSWER_CONTEXT.items():
+            answer_tasks[part]["context"]=[
+                {key:answer_tasks[source][key] for key in ("part","answer","evidence")}
+                for source in inputs
+            ]
 
     def node(self,value,level,where):
         row=record(value)
