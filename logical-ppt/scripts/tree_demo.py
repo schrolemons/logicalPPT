@@ -107,11 +107,50 @@ def sample(paper):
         "对应后续方向": ("材料未提出后续研究方向。", ["s4"]),
         "个人思考及论文依据": ("我想检验取消中转后重试是否会重复入队，因为现有实验只统计写入次数。", ["s3", "s4"]),
     }
+    def obj(name,ref,links=None,**extra):
+        return {"name":name,"evidence":[ref],"links":links or {},**extra}
+    inventory={
+        "concepts":{"queue":obj("任务队列","s4")},
+        "goals":{"writes":obj("减少每项短任务的写入次数","s3")},
+        "routes":{"relay":obj("中转入队","s2"),"direct":obj("直接入队","s1")},
+        "limits":{"extra":obj("中转缓冲产生额外写入","s2",{"routes":["relay"]},selected=True),
+                  "recovery":obj("故障恢复不在比较范围内","s4",{"routes":["relay","direct"]},selected=False)},
+        "changes":{"bypass":obj("绕过中转缓冲","s1",{"limits":["extra"]})},
+        "challenges":{"delivery":obj("取消中转后仍把任务交给原读取端","s4",{"changes":["bypass"]})},
+        "steps":{"enqueue":obj("任务入队","s1",{"challenges":["delivery"]}),
+                 "read":obj("执行端取任务","s4",{"challenges":["delivery"]})},
+        "components":{"gateway":obj("直接入队的入口","s1",{"steps":["enqueue"],"challenges":["delivery"]})},
+        "baselines":{"staged":obj("中转入队基线","s2",{"routes":["relay"]})},
+        "experiments":{"count":obj("短任务写入计数","s3",{"goals":["writes"],"baselines":["staged"]})},
+        "paperLimits":{"fault":obj("未覆盖故障恢复","s4")},
+    }
+    result["answerObjects"]={k:{"items":v,"coverageEvidence":["s1","s2","s3","s4"]} for k,v in inventory.items()}
+    specific={
+        "已有路线": {"relay":"中转入队先写暂存区，再写入队列。","direct":"直接入队由入口写入执行端队列。"},
+        "选择依据": {"relay":"中转路径给出了保留缓冲写入时的比较基准。","direct":"直接路径保留相同读取端，可测量跳过中转后的写入次数。"},
+        "逐路线做法":{"relay":"中转进程先暂存任务再写入队列。","direct":"入口直接将任务写入队列。"},
+        "逐路线解决的问题":{"relay":"中转进程把任务交给执行端读取的队列。","direct":"直接入队仍能把任务交给同一读取端。"},
+        "逐路线受限条件":{"relay":"每项短任务需要多一次暂存写入。","direct":"该比较没有测量故障恢复开销。"},
+        "具体限制":{"extra":"每项任务多一次缓冲写入。","recovery":"示例没有检验故障恢复。"},
+        "步骤输入":{"enqueue":"入口接收一个任务。","read":"队列中已有待执行任务。"},
+        "处理步骤":{"enqueue":"入口写入执行端的队列。","read":"执行端读取队列中的任务。"},
+        "步骤输出":{"enqueue":"任务已经写入队列。","read":"执行端取得任务。"},
+    }
+    answers["所选基线、指标或条件及理由"]=("用相同短任务负载比较两条路径的每任务写入数，可以检验取消缓冲是否省去一次写入。",["s2","s3"])
     _,questions=questionnaire()
     for q in questions:
-        for part in q["parts"]:
-            sentence,refs=answers[part]
-            result["answers"][q["id"]][part]={"clauses":[{"text":sentence}],"evidence":refs}
+        for part,group in q["fields"].items():
+            cell=result["answers"][q["id"]]
+            if not group:
+                sentence,refs=answers[part]
+                cell[part]={"clauses":[{"text":sentence}],"evidence":refs}
+                continue
+            for member,entry in inventory[group].items():
+                if part in specific:
+                    sentence,refs=specific[part][member],list(dict.fromkeys(entry["evidence"]+["s1","s2","s3","s4"]))
+                else:
+                    sentence,refs=answers[part]
+                cell[part]["rows"][member]={"clauses":[{"text":sentence}],"evidence":refs}
     graph_id="whole"
     root={**meta("p1","交代任务绕过中转后，为什么减少写入。",{graph_id:"总"},
                  {"write":("任务怎样进入队列？",["任务"]),

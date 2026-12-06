@@ -3,7 +3,8 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from tree_catalog import (ANSWER_CONTEXT, CANVAS_RULES, PATTERNS, QUESTION_PARTS, VAGUE_ACTIONS,
+import question_logic as qlogic
+from tree_catalog import (CANVAS_RULES, PATTERNS, VAGUE_ACTIONS,
                           VERB_CLASSES, required_edges, role_regex)
 
 QUESTIONNAIRE=Path(__file__).resolve().parents[1]/"references"/"论文解构问卷.md"
@@ -19,17 +20,19 @@ def questionnaire():
             heading=line[3:].strip()
         elif line.startswith("- "):
             question=line[2:].replace("**","").strip()
-            if question not in QUESTION_PARTS:
+            if question not in qlogic.BY_PROMPT:
                 raise ValueError(f"未登记子问，请核对「{heading}」中的题干：{question}")
             if question in seen:
                 raise ValueError(f"问卷中的题干重复：{question}")
             seen.add(question)
-            questions.append({"id":f"q{len(questions)+1:02}","section":heading,
-                              "question":question,"parts":list(QUESTION_PARTS[question])})
-    missing=QUESTION_PARTS.keys()-seen
+            spec=qlogic.BY_PROMPT[question]
+            questions.append({**spec, "id":f"q{len(questions)+1:02}", "section":heading,
+                              "question":question, "parts":list(spec["fields"])})
+    missing=qlogic.BY_PROMPT.keys()-seen
     if missing:
         raise ValueError("子问库仍含问卷未使用的题干："+"、".join(sorted(missing)))
-    return hashlib.sha256(source.encode()).hexdigest(),questions
+    qlogic.validate_schema(qlogic.SCHEMA)
+    return digest({"form":source,"schema":qlogic.SCHEMA}),questions
 
 def load(path):
     return json.loads(Path(path).read_text("utf-8-sig"))
@@ -42,7 +45,7 @@ def template():
     return {"questionnaire":revision,"paper":{"title":"","file":"","sources":{}},
             "materials":{"requirements":[],"background":[],"inferences":[],"bold_headings":[]},
             "lexicon":{"nouns":{},"verbs":{},"figures":{}},
-            "answers":{q["id"]:{s:{"clauses":[],"evidence":[]} for s in q["parts"]} for q in questions},
+            "answerObjects":qlogic.objects(), "answers":qlogic.slots(questions),
             "deck":{"pages":[],"diamonds":[]}}
 
 def record(value):
@@ -153,30 +156,9 @@ class Check:
 
     def answers(self):
         revision,questions=questionnaire()
-        self.require(self.plan.get("questionnaire")==revision,"questionnaire","问卷版本变更，请重新导出并匹配子问。")
-        received=record(self.plan.get("answers"))
-        self.require(set(received)=={q["id"] for q in questions},"answers","题目编号必须与人工问卷一一对应。")
-        answer_tasks={}
-        for q in questions:
-            qid=q["id"]
-            provided=record(received.get(qid))
-            self.require(set(provided)==set(q["parts"]),qid,"逐一回答全部子问，保持子问名可定位。")
-            for part in q["parts"]:
-                where=f"{qid}.{part}"
-                answer=record(provided.get(part))
-                clauses=items(answer.get("clauses"))
-                self.require(bool(clauses),where,"本子问缺少回答。")
-                words=[self.clause(c,f"{where}.clauses[{i}]") for i,c in enumerate(clauses,1)]
-                ids=self.refs(answer.get("evidence"),where+".evidence")
-                task={"id":where,"kind":"问答","question":q["question"],"part":part,
-                      "answer":"".join(words),"evidence":ids}
-                self.tasks.append(task)
-                answer_tasks[part]=task
-        for part,inputs in ANSWER_CONTEXT.items():
-            answer_tasks[part]["context"]=[
-                {key:answer_tasks[source][key] for key in ("part","answer","evidence")}
-                for source in inputs
-            ]
+        if self.require(self.plan.get("questionnaire")==revision, "questionnaire",
+                        "问卷版本变更，请用init新建本版底稿，将旧答案按对象编号迁入。"):
+            qlogic.check_answers(self,questions)
 
     def node(self,value,level,where):
         row=record(value)
@@ -407,6 +389,10 @@ class Check:
         self.answers()
         if stage=="content":
             from outline_delivery import full_issues
+            if self.plan.get("documentScope")=="full" and isinstance(record(self.plan.get("deck")).get("pages"),list):
+                from question_order import review_order
+                for msg in review_order(self.plan,questionnaire()[1],self.lexicon,self.tasks):
+                    self.require(False,"deck.pages",msg)
             for msg in full_issues(self.plan):self.require(False,"deck.pages",msg)
             self.group(record(self.plan.get("deck")),"pages","page","deck","deck")
         return {"ok":not self.issues,"errors":self.issues}

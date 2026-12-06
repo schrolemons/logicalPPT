@@ -1,0 +1,761 @@
+{
+  "groups": {
+    "concepts": {
+      "label": "前置概念",
+      "links": {}
+    },
+    "goals": {
+      "label": "本文研究目标",
+      "links": {}
+    },
+    "routes": {
+      "label": "已有路线",
+      "links": {}
+    },
+    "limits": {
+      "label": "已有路线的限制",
+      "links": {
+        "routes": "required"
+      }
+    },
+    "changes": {
+      "label": "本文的改动",
+      "links": {
+        "limits": "required"
+      }
+    },
+    "challenges": {
+      "label": "技术挑战",
+      "links": {
+        "changes": "required"
+      }
+    },
+    "steps": {
+      "label": "数据流步骤",
+      "links": {
+        "challenges": "optional"
+      }
+    },
+    "components": {
+      "label": "关键组件或算法判断",
+      "links": {
+        "challenges": "optional",
+        "steps": "optional"
+      }
+    },
+    "baselines": {
+      "label": "实测基线",
+      "links": {
+        "routes": "optional"
+      }
+    },
+    "experiments": {
+      "label": "重要实验",
+      "links": {
+        "baselines": "optional",
+        "goals": "optional"
+      }
+    },
+    "paperLimits": {
+      "label": "作者指出的局限",
+      "links": {}
+    }
+  },
+  "questions": [
+    {
+      "key": "concepts",
+      "prompt": "【资料补充】需要预先知道哪些概念？",
+      "terms": [
+        "概念"
+      ],
+      "actions": [
+        "识别",
+        "定义"
+      ],
+      "fields": {
+        "必备概念": "concepts"
+      },
+      "parents": [],
+      "within": []
+    },
+    {
+      "key": "resources",
+      "prompt": "【用词限制】为了讲清问题、方法和实验，本论文的最小词库、图库是什么？",
+      "terms": [
+        "最小词库",
+        "图库"
+      ],
+      "actions": [
+        "筛选",
+        "登记"
+      ],
+      "fields": {
+        "最小词库": null,
+        "图库": null
+      },
+      "parents": [
+        {
+          "source": "concepts",
+          "relation": "统一用词",
+          "upstream": "必备概念",
+          "downstream": "最小词库"
+        }
+      ],
+      "within": []
+    },
+    {
+      "key": "scene",
+      "prompt": "【宏观背景】这篇论文面对的实际场景是什么？举出一个实际需求它的例子，并说明其必要性。",
+      "terms": [
+        "实际场景",
+        "实际需求",
+        "必要性"
+      ],
+      "actions": [
+        "举例",
+        "说明"
+      ],
+      "fields": {
+        "实际场景": null,
+        "实际需求例子": null,
+        "必要性": null
+      },
+      "parents": [],
+      "within": [
+        {
+          "upstream": "实际场景",
+          "downstream": "实际需求例子",
+          "relation": "具体化"
+        },
+        {
+          "upstream": "实际需求例子",
+          "downstream": "必要性",
+          "relation": "解释需求"
+        }
+      ]
+    },
+    {
+      "key": "idea",
+      "prompt": "【宏观思路】如果只用一句话介绍本文的宏观思路，作者打算怎么做（补充说明：结合一个形象例子）？",
+      "terms": [
+        "宏观思路",
+        "形象例子"
+      ],
+      "actions": [
+        "概括",
+        "举例"
+      ],
+      "fields": {
+        "一句话宏观思路": null,
+        "说明思路的形象例子": null
+      },
+      "parents": [
+        {
+          "source": "scene",
+          "relation": "回应需求",
+          "upstream": "必要性",
+          "downstream": "一句话宏观思路"
+        }
+      ],
+      "within": [
+        {
+          "upstream": "一句话宏观思路",
+          "downstream": "说明思路的形象例子",
+          "relation": "例示"
+        }
+      ]
+    },
+    {
+      "key": "motivation",
+      "prompt": "【动机/启发】作者做这份研究的动机是什么，也就是说受到了什么启发？",
+      "terms": [
+        "研究动机",
+        "启发"
+      ],
+      "actions": [
+        "追溯"
+      ],
+      "fields": {
+        "研究动机或启发来源": null
+      },
+      "parents": [
+        {
+          "source": "scene",
+          "relation": "追溯动机",
+          "upstream": "实际场景",
+          "downstream": "研究动机或启发来源"
+        }
+      ],
+      "within": []
+    },
+    {
+      "key": "field",
+      "prompt": "【领域的目标和总体挑战】这个大领域想实现什么能力，总体解决什么宏观问题？",
+      "terms": [
+        "领域能力",
+        "宏观问题"
+      ],
+      "actions": [
+        "界定"
+      ],
+      "fields": {
+        "领域目标": null,
+        "宏观问题或总体挑战": null
+      },
+      "parents": [
+        {
+          "source": "scene",
+          "relation": "抽象任务",
+          "upstream": "实际场景",
+          "downstream": "领域目标"
+        }
+      ],
+      "within": [
+        {
+          "upstream": "领域目标",
+          "downstream": "宏观问题或总体挑战",
+          "relation": "界定挑战"
+        }
+      ]
+    },
+    {
+      "key": "goals",
+      "prompt": "【本文研究问题】本论文把大问题，收窄到了哪些叩待解决的目标？",
+      "terms": [
+        "领域问题",
+        "本文目标"
+      ],
+      "actions": [
+        "收窄",
+        "列举"
+      ],
+      "fields": {
+        "具体研究目标": "goals"
+      },
+      "parents": [
+        {
+          "source": "field",
+          "relation": "收窄范围",
+          "upstream": "宏观问题或总体挑战",
+          "downstream": "具体研究目标"
+        }
+      ],
+      "within": []
+    },
+    {
+      "key": "importance",
+      "prompt": "【重要性】如果这些小问题没有解决，实际任务会受到什么影响？",
+      "terms": [
+        "小问题",
+        "实际任务",
+        "影响"
+      ],
+      "actions": [
+        "逐项推断"
+      ],
+      "fields": {
+        "未解决小问题对实际任务的影响": "goals"
+      },
+      "parents": [
+        {
+          "source": "goals",
+          "relation": "追问代价",
+          "upstream": "具体研究目标",
+          "downstream": "未解决小问题对实际任务的影响"
+        }
+      ],
+      "within": []
+    },
+    {
+      "key": "routes",
+      "prompt": "【已有工作的意义】为了说明本文的设计选择，需要比较哪些已有路线，为什么选择它们？",
+      "terms": [
+        "已有路线",
+        "设计选择"
+      ],
+      "actions": [
+        "列举",
+        "选择"
+      ],
+      "fields": {
+        "已有路线": "routes",
+        "选择依据": "routes"
+      },
+      "parents": [
+        {
+          "source": "goals",
+          "relation": "选取参照",
+          "upstream": "具体研究目标",
+          "downstream": "选择依据"
+        }
+      ],
+      "within": [
+        {
+          "upstream": "已有路线",
+          "downstream": "选择依据",
+          "relation": "解释选取"
+        }
+      ]
+    },
+    {
+      "key": "mechanisms",
+      "prompt": "【具体实现、优缺点】对上面提到的路线，它大概是如何实现的，解决了什么问题？在哪些条件下受到限制？",
+      "terms": [
+        "路线",
+        "做法",
+        "问题",
+        "受限条件"
+      ],
+      "actions": [
+        "实现",
+        "比较",
+        "界定"
+      ],
+      "fields": {
+        "逐路线做法": "routes",
+        "逐路线解决的问题": "routes",
+        "逐路线受限条件": "routes",
+        "具体限制": "limits"
+      },
+      "parents": [
+        {
+          "source": "routes",
+          "relation": "展开各路线",
+          "upstream": "已有路线",
+          "downstream": "逐路线做法"
+        }
+      ],
+      "within": [
+        {
+          "upstream": "逐路线做法",
+          "downstream": "逐路线解决的问题",
+          "relation": "解释作用"
+        },
+        {
+          "upstream": "逐路线做法",
+          "downstream": "逐路线受限条件",
+          "relation": "限定适用范围"
+        },
+        {
+          "upstream": "逐路线受限条件",
+          "downstream": "具体限制",
+          "relation": "定位限制"
+        }
+      ]
+    },
+    {
+      "key": "changes",
+      "prompt": "【区域思路/局部细节】作者针对上面提到的哪些限制，分别做了什么有效改变来解决？",
+      "terms": [
+        "限制",
+        "改变",
+        "作用"
+      ],
+      "actions": [
+        "选取",
+        "改进"
+      ],
+      "fields": {
+        "改进所针对的限制": "changes",
+        "具体改变及其作用": "changes"
+      },
+      "parents": [
+        {
+          "source": "mechanisms",
+          "relation": "针对限制改进",
+          "upstream": "具体限制",
+          "downstream": "改进所针对的限制"
+        },
+        {
+          "source": "idea",
+          "relation": "细化宏观思路",
+          "upstream": "一句话宏观思路",
+          "downstream": "具体改变及其作用"
+        }
+      ],
+      "within": [
+        {
+          "upstream": "改进所针对的限制",
+          "downstream": "具体改变及其作用",
+          "relation": "回应限制"
+        }
+      ]
+    },
+    {
+      "key": "challenges",
+      "prompt": "【本文选取的挑战】在解决的过程中，作者攻克了哪些技术挑战/难点？（补充说明：有挑战性的工作才有价值）",
+      "terms": [
+        "改动",
+        "技术难点"
+      ],
+      "actions": [
+        "辨认",
+        "对应"
+      ],
+      "fields": {
+        "改变对应的技术难点": "challenges"
+      },
+      "parents": [
+        {
+          "source": "changes",
+          "relation": "推导难点",
+          "upstream": "具体改变及其作用",
+          "downstream": "改变对应的技术难点"
+        }
+      ],
+      "within": []
+    },
+    {
+      "key": "flow",
+      "prompt": "【数据流/具体思路】系统如何从输入得到输出，试着带有一定技术细节地描述整个数据流逻辑。",
+      "terms": [
+        "系统输入",
+        "数据流",
+        "步骤",
+        "系统输出"
+      ],
+      "actions": [
+        "接收",
+        "变换",
+        "交付"
+      ],
+      "fields": {
+        "系统输入": null,
+        "步骤输入": "steps",
+        "处理步骤": "steps",
+        "步骤输出": "steps",
+        "系统输出": null
+      },
+      "parents": [
+        {
+          "source": "idea",
+          "relation": "展开运行过程",
+          "upstream": "一句话宏观思路",
+          "downstream": "系统输入"
+        },
+        {
+          "source": "changes",
+          "relation": "落实改动",
+          "upstream": "具体改变及其作用",
+          "downstream": "处理步骤"
+        },
+        {
+          "source": "challenges",
+          "relation": "落实难点",
+          "upstream": "改变对应的技术难点",
+          "downstream": "处理步骤"
+        }
+      ],
+      "within": [
+        {
+          "upstream": "系统输入",
+          "downstream": "步骤输入",
+          "relation": "追溯起点"
+        },
+        {
+          "upstream": "步骤输入",
+          "downstream": "处理步骤",
+          "relation": "处理输入"
+        },
+        {
+          "upstream": "处理步骤",
+          "downstream": "步骤输出",
+          "relation": "产生输出"
+        },
+        {
+          "upstream": "步骤输出",
+          "downstream": "系统输出",
+          "relation": "追溯整体输出"
+        }
+      ]
+    },
+    {
+      "key": "core",
+      "prompt": "【核心创新点】系统中最值得展开、最关键的是哪几个组件，或算法中的某项判断？",
+      "terms": [
+        "组件",
+        "算法判断"
+      ],
+      "actions": [
+        "定位",
+        "解释"
+      ],
+      "fields": {
+        "关键组件或算法判断": "components",
+        "关键性": "components"
+      },
+      "parents": [
+        {
+          "source": "flow",
+          "relation": "定位核心组件",
+          "upstream": "处理步骤",
+          "downstream": "关键组件或算法判断"
+        },
+        {
+          "source": "challenges",
+          "relation": "解释难点与机制",
+          "upstream": "改变对应的技术难点",
+          "downstream": "关键性"
+        }
+      ],
+      "within": [
+        {
+          "upstream": "关键组件或算法判断",
+          "downstream": "关键性",
+          "relation": "解释必要性"
+        }
+      ]
+    },
+    {
+      "key": "baselines",
+      "prompt": "【对比基线】实验实际选用了哪些基线？如果有不同于part3介绍的路线的特征，请说明。",
+      "terms": [
+        "实测基线",
+        "已有路线",
+        "差异"
+      ],
+      "actions": [
+        "列举",
+        "对照"
+      ],
+      "fields": {
+        "实际对比基线": "baselines",
+        "与已有路线的差异（如有）": "baselines"
+      },
+      "parents": [
+        {
+          "source": "routes",
+          "relation": "对照实测基线",
+          "upstream": "已有路线",
+          "downstream": "与已有路线的差异（如有）"
+        },
+        {
+          "source": "mechanisms",
+          "upstream": "逐路线做法",
+          "downstream": "与已有路线的差异（如有）",
+          "relation": "核对实现差异"
+        }
+      ],
+      "within": [
+        {
+          "upstream": "实际对比基线",
+          "downstream": "与已有路线的差异（如有）",
+          "relation": "识别差异"
+        }
+      ]
+    },
+    {
+      "key": "setting",
+      "prompt": "【环境设置】实验在哪些任务、负载等条件下开展？",
+      "terms": [
+        "实验",
+        "任务",
+        "负载",
+        "条件"
+      ],
+      "actions": [
+        "界定",
+        "记录"
+      ],
+      "fields": {
+        "实验任务": "experiments",
+        "实验环境": "experiments"
+      },
+      "parents": [
+        {
+          "source": "goals",
+          "relation": "选择验证场景",
+          "upstream": "具体研究目标",
+          "downstream": "实验任务"
+        }
+      ],
+      "within": []
+    },
+    {
+      "key": "design",
+      "prompt": "【检验标准和选取理由】对每个重要实验，作者想检验哪项主张？为什么选这个基线、指标或条件？",
+      "terms": [
+        "实验",
+        "主张",
+        "基线",
+        "指标",
+        "条件"
+      ],
+      "actions": [
+        "配对",
+        "检验",
+        "论证"
+      ],
+      "fields": {
+        "逐实验所检验主张": "experiments",
+        "所选基线、指标或条件及理由": "experiments"
+      },
+      "parents": [
+        {
+          "source": "setting",
+          "relation": "确定检验设计",
+          "upstream": "实验环境",
+          "downstream": "逐实验所检验主张"
+        },
+        {
+          "source": "baselines",
+          "relation": "说明对照理由",
+          "upstream": "实际对比基线",
+          "downstream": "所选基线、指标或条件及理由"
+        }
+      ],
+      "within": [
+        {
+          "upstream": "逐实验所检验主张",
+          "downstream": "所选基线、指标或条件及理由",
+          "relation": "解释设计选择"
+        }
+      ]
+    },
+    {
+      "key": "results",
+      "prompt": "【结论与适用范围】客观结果是什么，支持什么判断？这个判断在哪些条件下成立？",
+      "terms": [
+        "客观结果",
+        "判断",
+        "适用条件"
+      ],
+      "actions": [
+        "报告",
+        "解释",
+        "限定"
+      ],
+      "fields": {
+        "实验结果": "experiments",
+        "支持的判断": "experiments",
+        "成立条件": "experiments"
+      },
+      "parents": [
+        {
+          "source": "design",
+          "relation": "用结果检验主张",
+          "upstream": "逐实验所检验主张",
+          "downstream": "支持的判断"
+        }
+      ],
+      "within": [
+        {
+          "upstream": "实验结果",
+          "downstream": "支持的判断",
+          "relation": "以结果支持判断"
+        },
+        {
+          "upstream": "支持的判断",
+          "downstream": "成立条件",
+          "relation": "限定结论"
+        }
+      ]
+    },
+    {
+      "key": "findings",
+      "prompt": "【主要发现】再次总结思路，综合实验、观察或理论分析，本文对研究问题给出了什么答案？",
+      "terms": [
+        "总体思路",
+        "研究问题",
+        "实验观察或理论依据"
+      ],
+      "actions": [
+        "概括",
+        "综合",
+        "回答"
+      ],
+      "fields": {
+        "思路概括": null,
+        "研究问题的答案": "goals",
+        "支持答案的实验、观察或理论依据": "goals"
+      },
+      "parents": [
+        {
+          "source": "goals",
+          "relation": "逐项回答问题",
+          "upstream": "具体研究目标",
+          "downstream": "研究问题的答案"
+        },
+        {
+          "source": "results",
+          "relation": "用证据支持发现",
+          "upstream": "支持的判断",
+          "downstream": "支持答案的实验、观察或理论依据"
+        },
+        {
+          "source": "idea",
+          "relation": "归纳方法",
+          "upstream": "一句话宏观思路",
+          "downstream": "思路概括"
+        }
+      ],
+      "within": [
+        {
+          "upstream": "研究问题的答案",
+          "downstream": "支持答案的实验、观察或理论依据",
+          "relation": "核对论据"
+        }
+      ]
+    },
+    {
+      "key": "limits",
+      "prompt": "【不足与未来展望】作者明确指出了哪些局限？针对这些局限，作者提出了什么后续方向？",
+      "terms": [
+        "作者局限",
+        "后续方向"
+      ],
+      "actions": [
+        "限定",
+        "对应"
+      ],
+      "fields": {
+        "作者指出的局限": "paperLimits",
+        "对应后续方向": "paperLimits"
+      },
+      "parents": [
+        {
+          "source": "findings",
+          "relation": "界定适用边界",
+          "upstream": "研究问题的答案",
+          "downstream": "作者指出的局限"
+        }
+      ],
+      "within": [
+        {
+          "upstream": "作者指出的局限",
+          "downstream": "对应后续方向",
+          "relation": "回应局限"
+        }
+      ]
+    },
+    {
+      "key": "reflection",
+      "prompt": "【个人思考】基于论文本身，还有什么需要补充的个人思考？",
+      "terms": [
+        "个人思考",
+        "原文依据"
+      ],
+      "actions": [
+        "分析",
+        "区分归属"
+      ],
+      "fields": {
+        "个人思考及论文依据": null
+      },
+      "parents": [
+        {
+          "source": "limits",
+          "relation": "据此反思",
+          "upstream": "作者指出的局限",
+          "downstream": "个人思考及论文依据"
+        }
+      ],
+      "within": []
+    }
+  ],
+  "criteria": [
+    "完整性",
+    "正确性",
+    "一致性"
+  ]
+}

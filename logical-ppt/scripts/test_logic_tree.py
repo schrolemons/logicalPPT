@@ -48,7 +48,7 @@ class LogicTreeTests(unittest.TestCase):
         _,questions=questionnaire()
         expected={"q04":"说明思路的形象例子","q05":"研究动机或启发来源",
                   "q06":"宏观问题或总体挑战","q08":"未解决小问题对实际任务的影响",
-                  "q11":"具体改变及其作用","q13":"步骤如何解决前述难点",
+                  "q11":"具体改变及其作用","q13":"步骤输出",
                   "q15":"与已有路线的差异（如有）","q16":"实验环境","q19":"研究问题的答案"}
         self.assertIn("【方法/主要贡献】",questions[10]["section"])
         for qid,part in expected.items():
@@ -70,10 +70,12 @@ class LogicTreeTests(unittest.TestCase):
             return {"findings":[{"id":t["id"],"status":"成立","reason":"测试回执"} for t in batch["checks"]]}
         result=validate(self.plan,self.path,"answers",with_llm=True,provider=accept)
         self.assertEqual(result["semantics"]["status"],"通过")
-        for part,required in [("研究问题的答案","具体研究目标"),("步骤如何解决前述难点","改变对应的技术难点"),
+        for part,required in [("研究问题的答案","具体研究目标"),("处理步骤","改变对应的技术难点"),
                               ("与已有路线的差异（如有）","逐路线做法")]:
-            context={x["part"]:x["answer"] for x in reviewed[part]["context"]}
-            self.assertEqual(context[required],reviewed[required]["answer"])
+            context={x["part"]:x for x in reviewed[part]["context"]}
+            self.assertTrue(context[required]["answer"])
+        baseline=reviewed["与已有路线的差异（如有）"]
+        self.assertEqual({x["subject"] for x in baseline["context"] if x["part"] in ("已有路线","逐路线做法")},{"中转入队"})
 
     def test_demo_structure(self):
         self.assertEqual(self.errors(),"")
@@ -137,10 +139,31 @@ class LogicTreeTests(unittest.TestCase):
                 self.assertEqual(set(payload["checks"][0]),{"id","kind","prefix","open"})
             kinds.update(t["kind"] for t in payload["checks"])
             return {"findings":[{"id":t["id"],"status":"成立","reason":"模拟通过，仅验证回执协议。"} for t in payload["checks"]]}
-        for page,kind in zip(self.plan["deck"]["pages"],["cover","agenda","conclusion"]):
+        # Complete presentation needs coverage of every major question in form order.
+        from question_order import chapters
+        qs=questionnaire()[1]
+        self.plan["documentScope"]="full"
+        pages=self.plan["deck"]["pages"]
+        for page,kind in zip(pages,["cover","agenda","body"]):
             page["pageType"]=kind
+        source=pages[-1]
+        for i,(section,keys) in enumerate(chapters(qs).items()):
+            page=source if i==0 else copy.deepcopy(source)
+            if i:
+                key=f"question{i}"
+                page.update(id=f"extra{i}",takes=["p1."+key],opens={})
+                pages[0]["opens"][key]={"need":"入队的任务由谁取走？","nouns":["n04"]}
+                whole=self.plan["deck"]["diamonds"][0]
+                whole["members"].append(page["id"])
+                whole["edges"].append({"from":"p1","to":page["id"],"type":"展开","point":key,"answer":"执行端读取任务队列"})
+                pages.append(page)
+            page["section"]=section
+            for comp in page["components"]:
+                comp["presents"]=[keys[0]]
+        pages[-1]["pageType"]="conclusion"
         r=validate(self.plan,self.path,with_llm=True,provider=accepted)
-        self.assertEqual(set(kinds),{"问答","逻辑边","前缀提问","分句","菱形范式"})
+        self.assertTrue(r["structure"]["ok"],r["structure"]["errors"])
+        self.assertTrue({"问答","逻辑边","前缀提问","分句","菱形范式","章节归属"} <= set(kinds))
         self.assertEqual(r["semantics"]["status"],"通过")
         self.assertIn("排版环节可自由安排页码、角标、来源行与阅读导航",handoff(self.plan,self.path,r))
         self.plan["deck"]["pages"][0]["goal"]+="另作比较。"

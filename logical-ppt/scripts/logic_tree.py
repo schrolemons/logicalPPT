@@ -45,6 +45,8 @@ def handoff(data,path,receipt):
         or any(not isinstance(r,dict) or r.get("status")!="成立" or not r.get("reason") for r in findings)):
         raise ValueError("当前内容仍缺少逐项通过的语义回执。")
     from outline_delivery import full_issues, manifest
+    if data.get("documentScope")!="full":
+        raise ValueError("交付完整大纲前，请设documentScope为full并复核章序。")
     issues=full_issues(data, delivery=True)
     if issues:
         raise ValueError("整篇大纲尚未齐备："+" ".join(issues))
@@ -200,8 +202,32 @@ def main():
         if key=="handoff":
             child.add_argument("receipt",type=Path)
             child.add_argument("output",type=Path)
+    graph=subs.add_parser("question-tree",help="导出问卷的作答依赖、词元、动作和讲述章序")
+    graph.add_argument("output",type=Path)
+    blanks=subs.add_parser("blanks",help="按已登记的对象展开必答行，保留已填答案")
+    blanks.add_argument("draft",type=Path)
+    blanks.add_argument("output",type=Path)
     arg=parser.parse_args()
     try:
+        if arg.command=="question-tree":
+            from question_view import render
+            content=render(questionnaire()[1],arg.output.suffix.lower())
+            with arg.output.open("x",encoding="utf8") as file:
+                file.write(content)
+            return 0
+        if arg.command=="blanks":
+            from question_logic import expand
+            plan=load(arg.draft)
+            revision,qs=questionnaire()
+            if not isinstance(plan,dict) or plan.get("questionnaire")!=revision:
+                raise ValueError("问卷版本不同，请以init生成本版底稿。")
+            try:
+                expand(plan,qs)
+            except (KeyError,TypeError,AttributeError) as exc:
+                raise ValueError("对象清单或答案表结构不正确，请检查answerObjects与answers："+str(exc)) from exc
+            with arg.output.open("x",encoding="utf8") as file:
+                json.dump(plan,file,ensure_ascii=False,indent=2)
+            return 0
         if arg.command=="init":
             with arg.draft.open("x",encoding="utf8") as file:
                 json.dump({**template(),"requireInputs":True,"documentScope":"full"},file,ensure_ascii=False,indent=2)
