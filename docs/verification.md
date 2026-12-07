@@ -70,4 +70,4 @@ python -B tools/release.py test
 python -B tools/release.py build --out dist
 ```
 
-构建输出技能压缩包、独立解释器、离线VSIX及SHA-256清单。模板来自同一作者维护的[ACAD_humanlikePPT排版仓库](https://github.com/schrolemons/PPT-template)。
+构建输出技能压缩包、独立解释器、离线VSIX及SHA-256清单。模板来自同一作者维护的[ACAD_humanlikePPT排版仓库](https://github.com/schrolemons/ACAD_humanlikePPT)。
