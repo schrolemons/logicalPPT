@@ -49,7 +49,7 @@ class LogicTreeTests(unittest.TestCase):
         expected={"q04":"说明思路的形象例子","q05":"研究动机或启发来源",
                   "q06":"宏观问题或总体挑战","q08":"未解决小问题对实际任务的影响",
                   "q11":"具体改变及其作用","q13":"步骤输出",
-                  "q15":"与已有路线的差异（如有）","q16":"实验环境","q19":"研究问题的答案"}
+                  "q15":"与已有路线的差异（如有）","q16":"实验开展方式","q19":"研究问题的答案"}
         self.assertIn("【方法/主要贡献】",questions[10]["section"])
         for qid,part in expected.items():
             with self.subTest(part=part):

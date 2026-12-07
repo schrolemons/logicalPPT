@@ -546,20 +546,23 @@
     },
     {
       "key": "setting",
-      "prompt": "【环境设置】实验在哪些任务、负载等条件下开展？",
+      "prompt": "【环境设置】实验在哪些任务、负载等条件下，以何种方式开展？",
       "terms": [
         "实验",
         "任务",
         "负载",
-        "条件"
+        "条件",
+        "开展方式"
       ],
       "actions": [
         "界定",
-        "记录"
+        "记录",
+        "描述"
       ],
       "fields": {
         "实验任务": "experiments",
-        "实验环境": "experiments"
+        "实验环境": "experiments",
+        "实验开展方式": "experiments"
       },
       "parents": [
         {
@@ -569,7 +572,18 @@
           "downstream": "实验任务"
         }
       ],
-      "within": []
+      "within": [
+        {
+          "upstream": "实验任务",
+          "downstream": "实验开展方式",
+          "relation": "说明任务怎样执行"
+        },
+        {
+          "upstream": "实验环境",
+          "downstream": "实验开展方式",
+          "relation": "交代执行条件"
+        }
+      ]
     },
     {
       "key": "design",
