@@ -140,9 +140,9 @@ def build_text(plan,graph):
         role_name={"cover":"封面","overview":"总目录","agenda":"章节分目录","content":"正文","conclusion":"结论"}[topology["role"]]
         prompts.append(f"**原生页面角色**　{role_name}")
         if topology["role"]=="conclusion":
-            prompts.append("**全篇结论**　回读论文结论，简要呈现整体结果、原文指出的局限和相应的未来方向；"
-                           "把作者的设想与已验证的结果讲清。最后一段用“总体来说”等总括语起笔。"
-                           "口播末句固定以“主要贡献在于”开头，紧接与投影一致的全篇贡献。")
+            prompts.append("**全篇结论**　回读论文结论，依次重述宏观方法和目标、关键方法、评估结果与本文核心创新。"
+                           "方法按真实先后或并行关系组织，结果保留原文的对象、条件和比较口径。"
+                           "最后一段用“总体来说”等总括语起笔，口播末句以“主要贡献在于”开头，紧接与投影一致的核心创新。")
         if topology["role"]=="overview":
             prompts.append("**目录对应**　"+"、".join(s["title"] for s in graph["sections"]))
         if topology["role"]=="agenda":

@@ -12,7 +12,7 @@
     "purpose": "正文可见章节或小节定位。"
   },
   "presentation.style": {
-    "value": "faithful",
+    "value": "acad-humanlike-ppt",
     "purpose": "将内容交给指定的制作层。"
   },
   "talk.seconds": {

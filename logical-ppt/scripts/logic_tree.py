@@ -52,7 +52,7 @@ def handoff(data,path,receipt):
         raise ValueError("整篇大纲尚未齐备："+" ".join(issues))
     output=["# "+data["paper"]["title"]+" · 完整PPT内容大纲",
             "按逐页大纲放置已选的屏显内容，解构表供汇报人阅读和备答，保持页序、文字、数值、素材及讲稿归属。仅绘制标记draw的关键脉络，其他关系用于审稿。排版环节可自由安排页码、角标、来源行与阅读导航。",
-            "由faithful按清单放置屏显文字、表格和已选图片，保留登记的裁图范围、标注、图例、单位及比较条件。",
+            "由ACAD_humanlikePPT按清单放置屏显文字、表格和已选图片，保留登记的裁图范围、标注、图例、单位及比较条件。",
             "强调词交由排版工具处理。另有逐页讲稿时写入对应的演讲者备注。页目的、审稿连线和资料定位供制作时核对。"]
     materials=record(data.get("materials"))
     output.extend("用户要求　"+s for s in items(materials.get("requirements")))

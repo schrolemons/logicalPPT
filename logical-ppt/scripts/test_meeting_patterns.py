@@ -34,6 +34,35 @@ class MeetingLogic(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"指标"):
             experiment_evidence(roles,nodes,lambda n:n["text"])
 
+    def test_chart_explanation_needs_axes_and_actual_figure(self):
+        roles=group("图表","实验过程","横纵轴说明","关键读数","结论")
+        edges=[("0","1"),("1","2"),("0","3"),("2","3"),("3","4")]
+        check_instance("page","图表解释",roles,edges)
+        with self.assertRaisesRegex(ValueError,"缺边"):
+            check_instance("page","图表解释",roles,[e for e in edges if e!=("2","3")])
+        with self.assertRaisesRegex(ValueError,"数量"):
+            check_instance("page","图表解释",roles[:2]+roles[3:],edges)
+        nodes={
+            "0":{"ui":{"figure":"fig5"},"text":"图5"},
+            "1":{"text":"同一张卡运行四组工作流"},
+            "2":{"text":"横轴为并发数，纵轴为相对基线的加速比"},
+            "3":{"text":"测试的四组都高于基线"},
+            "4":{"text":"观测到四组均有收益"},
+        }
+        experiment_evidence(roles,nodes,lambda n:n["text"])
+        del nodes["0"]["ui"]
+        with self.assertRaisesRegex(ValueError,"实际展示"):
+            experiment_evidence(roles,nodes,lambda n:n["text"])
+
+    def test_paper_conclusion_connects_method_results_and_innovation(self):
+        roles=group("宏观方法和目标重述","方法再次描述","方法再次描述","评估结果重述","本文核心创新点")
+        edges=[("0","1"),("0","2"),("1","3"),("2","3"),("1","4"),("2","4"),("3","4")]
+        check_instance("page","论文结论",roles,edges)
+        with self.assertRaisesRegex(ValueError,"缺边"):
+            check_instance("page","论文结论",roles,[e for e in edges if e!=("3","4")])
+        with self.assertRaisesRegex(ValueError,"数量"):
+            check_instance("page","论文结论",roles[:-1],edges)
+
     def test_vocabulary_paints_only_registered_terms(self):
         lex={"nouns":{"n1":{"word":"预测误差"},"n2":{"word":"CEM"}},"verbs":{"v1":{"word":"预测"}}}
         text="用CEM预测位置，检验预测误差；CEMX及预测器。"

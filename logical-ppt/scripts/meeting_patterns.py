@@ -28,7 +28,15 @@ RECIPES = {
  "机制与代价": (("paragraph","page"), ("机制","代价"), [("机制","代价","决定计算成本或适用代价")]),
  "实验解释": (("page","deck"), ("数据","描述","解读"),
             [("数据","描述","读出结果"),("描述","解读","限定结论")]),
+ "图表解释": (("page",), ("图表","实验过程","横纵轴说明","关键读数","结论"),
+            [("图表","实验过程","追溯实验"),("实验过程","横纵轴说明","标定口径"),
+             ("图表","关键读数","定位读数"),("横纵轴说明","关键读数","按轴读图"),("关键读数","结论","限定结论")]),
  "图表读数": (("page","paragraph"), ("图表","读数+"), [("图表","读数","读取图表")]),
+ "论文结论": (("page",), ("宏观方法和目标重述","方法再次描述+","评估结果重述","本文核心创新点"),
+            [("宏观方法和目标重述","方法再次描述","落实总体方法"),
+             ("方法再次描述","评估结果重述","定位受评估的方法"),
+             ("方法再次描述","本文核心创新点","归纳创新"),
+             ("评估结果重述","本文核心创新点","限定已验证价值")]),
  "挑战与解法": (("page","deck"), ("研究困难","设计选择","作用机制?"),
              [("研究困难","设计选择","针对困难"),("设计选择","作用机制","解释生效条件")]),
  "方法取舍": (("page","paragraph"), ("方法?","做法","优势?","代价"),
@@ -108,14 +116,21 @@ def check_instance(scope,name,bindings,pairs):
 def experiment_evidence(bindings, nodes, text):
     """Check observable evidence and explicit units. Interpretation remains a semantic review."""
     by_role={b["role"]:b["node"] for b in bindings}
-    src=nodes[by_role["数据"]]
+    is_chart="图表" in by_role
+    source_role, readout_role, result_role = (
+        ("图表","关键读数","结论") if is_chart else ("数据","描述","解读")
+    )
+    src=nodes[by_role[source_role]]
     components=[src,*src.get("components",[])]
     figure=any(c.get("figures") or c.get("tables") or c.get("ui",{}).get("figure") for c in components)
+    if is_chart and not figure:
+        raise ValueError("图表解释须绑定实际展示的图表。")
     raw=text(src)
     if not figure and not re.search(r"\d",raw) and not src.get("observation"):
         raise ValueError("实验解释的数据角色须指向实际图表、数字或可定位的观测记录。")
     def metrics(value):
         return {k for k,pat in (("时间",r"耗时|用时|延迟|毫秒|\d\s*秒"),("成功率",r"成功率"),("准确率",r"准确率")) if re.search(pat,value)}
-    a=metrics(text(nodes[by_role["描述"]])); b=metrics(text(nodes[by_role["解读"]]))
+    a=metrics(text(nodes[by_role[readout_role]]))
+    b=metrics(text(nodes[by_role[result_role]]))
     if a and b and not a & b:
-        raise ValueError(f"实验解释的描述与解读改换了指标：{sorted(a)} → {sorted(b)}。")
+        raise ValueError(f"读数与结论改换了指标：{sorted(a)} → {sorted(b)}。")

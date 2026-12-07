@@ -162,7 +162,7 @@ def typed_graph(owner,depth,key,nodes,edges,old,notes,source_view):
     for g in result:
         pairs=[(by_id[i]["from"],by_id[i]["to"]) for i in g["edgeIds"]]
         check_instance(LAYER[depth],g["label"],g["bindings"],pairs)
-        if g["label"]=="实验解释" and source_view:
+        if g["label"] in ("实验解释","图表解释") and source_view:
             from meeting_patterns import experiment_evidence
             def visible(item):
                 return " ".join([item.get("title",""),item.get("text","")]+[c.get("text","") for comp in [item,*item.get("components",[])] for c in comp.get("clauses",[])])

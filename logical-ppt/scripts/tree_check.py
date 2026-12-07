@@ -12,6 +12,8 @@ IDENTIFIER=re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 
 def questionnaire():
     source=QUESTIONNAIRE.read_text(encoding="utf-8-sig")
+    # Supplemental writing areas do not change the canonical questions or saved-answer revision.
+    source=re.sub(r"^<!-- reading-form-note:start -->\n.*?^<!-- reading-form-note:end -->\n", "", source, flags=re.M | re.S)
     questions=[]
     seen=set()
     heading=""
@@ -285,7 +287,7 @@ class Check:
                 try:
                     declared=[(e.get("from"),e.get("to")) for e in items(diamond.get("edges")) if isinstance(e,dict) and name(e.get("from")) and name(e.get("to"))]
                     expected=dependencies(pattern,members,roles,declared)
-                    if pattern=="实验解释":
+                    if pattern in ("实验解释","图表解释"):
                         from meeting_patterns import experiment_evidence
                         experiment_evidence([{"node":m,"role":r} for m,r in zip(members,roles)],nodes,lambda n:screens[n["id"]])
                 except ValueError as exc:

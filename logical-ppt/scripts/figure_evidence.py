@@ -540,6 +540,28 @@ def figure(spec, base, archive, part, shapes, diagrams_ok):
     return "failed", detail
 
 
+def experiment_flow(spec, shapes):
+    """Locate the visible method, axis labels, readout and conclusion in reading order."""
+    def locate(value, key):
+        text = word(value, f"experiment.{key}")
+        matches = [s.box[1] for s in shapes if s.matches(text)]
+        if len(matches) != 1:
+            raise InputError(f"experiment.{key}: expected one visible match for {text!r}, found {len(matches)}")
+        return matches[0]
+
+    method = locate(spec.get("method"), "method")
+    labels = spec.get("axes")
+    labels = [labels] if isinstance(labels, str) else array(labels, "experiment.axes")
+    if not labels:
+        raise InputError("experiment.axes: expected at least one visible axis annotation")
+    axes = [locate(value, "axes") for value in labels]
+    readout = locate(spec.get("readout"), "readout")
+    conclusion = locate(spec.get("conclusion"), "conclusion")
+    if not method < min(axes) <= max(axes) < readout < conclusion:
+        raise InputError("experiment: expected top-down order method → axes → readout → conclusion")
+    return ["method", "axes", "readout", "conclusion"]
+
+
 def verify(manifest_path, pptx_path):
     """Return a JSON-compatible receipt; missing input or unsupported evidence is unassessed."""
     manifest_path, pptx_path = Path(manifest_path), Path(pptx_path)
@@ -604,8 +626,14 @@ def verify(manifest_path, pptx_path):
                 figures = array(page.get("figures",[]),"figures")
                 comparisons = array(page.get("comparisons",[]),"comparisons")
                 charts = array(page.get("charts",[]),"charts")
-                if not any((diagrams,figures,comparisons,charts)) and "stage" not in page:
+                if not any((diagrams,figures,comparisons,charts)) and not {"stage","experiment"} & page.keys():
                     raise InputError(f"slide {number}: no stage, figure or diagram to check")
+                if "experiment" in page:
+                    try:
+                        detail = experiment_flow(obj(page["experiment"], "experiment"), shapes)
+                        record(number, "experiment", "passed", detail)
+                    except InputError as error:
+                        record(number, "experiment", "failed", str(error))
                 diagrams_ok = bool(diagrams)
                 for item in diagrams:
                     try:
