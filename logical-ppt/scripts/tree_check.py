@@ -88,6 +88,7 @@ class Check:
         self.figures=record(self.lexicon.get("figures"))
         self.issues=[]
         self.tasks=[]
+        self.readbacks=[]
 
     def require(self,value,where,message):
         if not value:
@@ -193,6 +194,7 @@ class Check:
         children=self.group(row,child_key,next_level,"page" if level=="page" else "paragraph",where)
         if level=="page":
             from tree_visual import pictures
+            start=len(self.tasks)
             pictures(row,where,self)
             self.fields(row,("title",),where)
             headers=items(row.get("headings"))
@@ -201,6 +203,14 @@ class Check:
             emphasis=row.get("emphasis",[])
             self.require(isinstance(emphasis,list) and all(text(x) and x in screen for x in emphasis),
                          where+".emphasis","加粗标红的短语应出现在本页屏显。")
+            # Only audience-visible material, without goals, notes or review answers.
+            visible={"title":row.get("title"),"headings":headers,"components":children,
+                     "tables":[table for c in items(row.get("components")) for table in items(record(c).get("tables"))]}
+            images=[(t["_image"],t["_sha256"]) for t in self.tasks[start:] if t.get("_image")]
+            number=len(self.readbacks)+1
+            self.readbacks.append({"id":f"readback.{number}","kind":"屏显复读","number":number,
+                "pageType":row.get("pageType","body"),"screen":visible,"_images":images,
+                "previous":self.readbacks[-1]["screen"] if self.readbacks else None})
             return screen
         ui=record(row.get("ui"))
         self.fields(ui,("kind",),".".join((where,"ui")))
@@ -397,4 +407,6 @@ class Check:
                     self.require(False,"deck.pages",msg)
             for msg in full_issues(self.plan):self.require(False,"deck.pages",msg)
             self.group(record(self.plan.get("deck")),"pages","page","deck","deck")
+            if not self.issues:
+                self.tasks.extend(self.readbacks)
         return {"ok":not self.issues,"errors":self.issues}

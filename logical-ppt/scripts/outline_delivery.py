@@ -17,6 +17,14 @@ def full_issues(plan, delivery=False):
         errors.append("最后一张应登记为conclusion并填写全篇结论。")
     return errors
 
+PRODUCTION_RULES=(
+    "以用户选定的版本、模板和本次批注为准。保留有意义的多级标题，导航用短名，检查目录、节号与底栏。",
+    "一页一个重点，应用默认一页一个项目，用一句话讲清项目的作用。保留关键条件，删重复说明。",
+    "浅底少色，主图清晰，图片用淡边框。连续两阶段的图等大紧邻。并行同层，依赖分层，图文用同一例子。",
+    "来源在页底，项目综述的星数或具体榜单名次紧跟来源。目录和通用定义页不加无关热度。",
+    "交付前由模型遮住备注逐页看最终渲染，复述判断并定位证据，检查翻页、字号、拥挤、遮挡和裁剪。对照原文与批注修正，重新渲染复看受影响页。",
+)
+
 def manifest(plan, asset_base=None):
     lex=plan.get("lexicon",{})
     from canvas_model import compile_model
@@ -24,7 +32,7 @@ def manifest(plan, asset_base=None):
     result={"schema":"logicalPPT.outline/2","pages":[],"drawRelations":[],
             "logicScopes":["页间","页内组件","段落及关键分句"],"logic":model["levels"],
             "sourceAssets":lex.get("figures",{}),"sources":plan.get("paper",{}).get("sources",{}),
-            "production":{"mayAdd":["页码","角标","来源行","页眉页脚","阅读导航"]}}
+            "production":{"instructions":list(PRODUCTION_RULES),"requiresRenderedReview":True,"mayAdd":["页码","角标","来源行","页眉页脚","阅读导航"]}}
     if asset_base is not None:
         result["assetBase"]=str(asset_base.resolve())
     pages=plan["deck"]["pages"]
@@ -37,6 +45,9 @@ def manifest(plan, asset_base=None):
         pid=p["id"];row={"id":pid,"pageType":p.get("pageType","body"),"title":p["title"],"headings":p.get("headings",[]),
             "section":p.get("section"),"components":[],"figures":page_assets(p,lex.get("figures",{}),lambda c:text_of(c,lex)),
             "emphasis":p.get("emphasis",[]),"speakerNotes":p.get("speech","")}
+        for key in ("layout","visual"):
+            if p.get(key):
+                row[key]=p[key]
         for c in p.get("components",[]):
             row["components"].append({"id":c["id"],"presents":c.get("presents",[]),"uses":c.get("uses",[]),"kind":c.get("ui",{}).get("kind"),"title":c.get("title",""),
                 "labels":c.get("ui",{}).get("labels",[]),"clauses":[{"id":s["id"],"text":text_of(s,lex)} for s in c.get("clauses",[])],

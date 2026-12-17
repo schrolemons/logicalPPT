@@ -44,16 +44,18 @@ def handoff(data,path,receipt):
         or {r.get("id") for r in findings if isinstance(r,dict) and isinstance(r.get("id"),str)}!=expected
         or any(not isinstance(r,dict) or r.get("status")!="成立" or not r.get("reason") for r in findings)):
         raise ValueError("当前内容仍缺少逐项通过的语义回执。")
-    from outline_delivery import full_issues, manifest
+    from outline_delivery import full_issues, manifest, PRODUCTION_RULES
     if data.get("documentScope")!="full":
         raise ValueError("交付完整大纲前，请设documentScope为full并复核章序。")
     issues=full_issues(data, delivery=True)
     if issues:
         raise ValueError("整篇大纲尚未齐备："+" ".join(issues))
     output=["# "+data["paper"]["title"]+" · 完整PPT内容大纲",
-            "按逐页大纲放置已选的屏显内容，解构表供汇报人阅读和备答，保持页序、文字、数值、素材及讲稿归属。仅绘制标记draw的关键脉络，其他关系用于审稿。排版环节可自由安排页码、角标、来源行与阅读导航。",
-            "由ACAD_humanlikePPT按清单放置屏显文字、表格和已选图片，保留登记的裁图范围、标注、图例、单位及比较条件。",
+            "按逐页大纲放置已选的屏显内容，解构表供汇报人阅读和备答，保持页序、文字、数值、素材及讲稿归属。仅绘制标记draw的关键脉络，其他关系用于审稿。遵守用户约定和逐页指示后，排版环节可自由安排页码、角标、来源行与阅读导航。",
+            "由用户指定的制作工具按清单放置屏显文字、表格和已选图片，保留登记的裁图范围、标注、图例、单位及比较条件。",
             "强调词交由排版工具处理。另有逐页讲稿时写入对应的演讲者备注。页目的、审稿连线和资料定位供制作时核对。"]
+    output.append("**制作要求（不上屏）**")
+    output.extend("- "+rule for rule in PRODUCTION_RULES)
     materials=record(data.get("materials"))
     output.extend("用户要求　"+s for s in items(materials.get("requirements")))
     output.extend("原文标题备查　"+s for s in items(materials.get("bold_headings")))
@@ -62,6 +64,10 @@ def handoff(data,path,receipt):
         output.append(f"## {page['title']}")
         output.extend(f"- 小标题　{s}" for s in page["headings"])
         output.append(f"- 页目的　{page['goal']}")
+        for key,label in (("layout","排版"),("visual","图示")):
+            if value:=page.get(key):
+                hint=value if isinstance(value,str) else json.dumps(value,ensure_ascii=False)
+                output.append(f"- {label}提示（不上屏）　{hint}")
         sources=record(data["paper"].get("sources"))
         output.append("- 依据　"+"；".join(sources[q]["locator"] for q in page["evidence"]))
         from figure_assets import asset_hosts

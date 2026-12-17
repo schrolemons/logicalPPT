@@ -36,14 +36,39 @@ class VisualMembers(unittest.TestCase):
     def test_figures_checked_under_any_layout(self):
         self.assertFalse(self.errors())
         seen=[]
+        readbacks=[]
         def accept(x):
+            readbacks.extend(t for t in x["checks"] if t["kind"]=="屏显复读")
             seen.extend(t for t in x["checks"] if t["kind"]=="图文对应")
             return {"findings":[{"id":t["id"],"status":"成立","reason":"仅测试协议"} for t in x["checks"]]}
         validate(self.plan,self.path,with_llm=True,provider=accept)
         self.assertEqual(len(seen),1)
         self.assertEqual(Path(seen[0]["_image"]),self.pic)
+        self.assertEqual(Path(readbacks[2]["_images"][0][0]),self.pic)
+        self.assertEqual(readbacks[2]["_images"][0][1],self.fig["sha256"])
         self.comp["ui"]["bindings"].pop()
         self.assertIn("缺少相邻",self.errors())
+    def test_readback_images_prompt_and_hash(self):
+        from unittest.mock import patch
+        from subprocess import CompletedProcess
+        from tree_review import codex_review,READBACK_PROMPT
+        asset=(str(self.pic),self.fig["sha256"])
+        payload={"checks":[{"kind":"屏显复读","id":"readback.1","_images":[asset,asset]}],"sources":{}}
+        def fake(args,**kw):
+            self.assertTrue(kw["input"].startswith(READBACK_PROMPT))
+            self.assertIn("本批第1幅附件、本批第2幅附件",kw["input"])
+            self.assertNotIn(str(self.pic),kw["input"])
+            images=[Path(args[i+1]) for i,v in enumerate(args) if v=="--image"]
+            self.assertEqual(len(set(images)),2)
+            self.assertTrue(all(x.read_bytes()==self.pic.read_bytes() for x in images))
+            Path(args[args.index("--output-last-message")+1]).write_text('{"findings":[]}',encoding="utf8")
+            return CompletedProcess(args,0)
+        with patch("shutil.which",return_value="codex"),patch("tree_review.subprocess.run",side_effect=fake):
+            codex_review(payload)
+            self.pic.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError,"图像发生变化"):
+                codex_review(payload)
+
     def test_notes_and_wrong_crop_do_not_count(self):
         self.comp["ui"]["bindings"][0]["quote"]="只在讲稿里出现"
         self.page["speech"]="只在讲稿里出现"

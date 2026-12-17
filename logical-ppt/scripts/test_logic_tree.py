@@ -144,7 +144,17 @@ class LogicTreeTests(unittest.TestCase):
 
     def test_llm_tasks_and_digest_gate(self):
         kinds=Counter()
+        readbacks=[]
         def accepted(payload):
+            if any(t["kind"]=="屏显复读" for t in payload["checks"]):
+                self.assertFalse(payload["sources"])
+                for task in payload["checks"]:
+                    self.assertEqual(task["kind"],"屏显复读")
+                    self.assertEqual(set(task["screen"]),{"title","headings","components","tables"})
+                    self.assertFalse({"speech","goal","evidence","answers"} & task.keys())
+                    readbacks.append(task)
+            else:
+                self.assertFalse(readbacks)
             if any(t["kind"]=="前缀提问" for t in payload["checks"]):
                 self.assertEqual(len(payload["checks"]),1)
                 self.assertFalse(payload["sources"])
@@ -173,11 +183,26 @@ class LogicTreeTests(unittest.TestCase):
             for comp in page["components"]:
                 comp["presents"]=[keys[0]]
         pages[-1]["pageType"]="conclusion"
+        pages[1].update(layout="两图同高紧邻",visual={"重点":"两阶段的交接位置"})
         r=validate(self.plan,self.path,with_llm=True,provider=accepted)
         self.assertTrue(r["structure"]["ok"],r["structure"]["errors"])
         self.assertTrue({"问答","逻辑边","前缀提问","分句","菱形范式","章节归属"} <= set(kinds))
         self.assertEqual(r["semantics"]["status"],"通过")
+        self.assertEqual([x["number"] for x in readbacks],list(range(1,len(pages)+1)))
+        self.assertIsNone(readbacks[0]["previous"])
+        self.assertEqual(readbacks[1]["previous"],readbacks[0]["screen"])
+        incomplete=copy.deepcopy(r)
+        incomplete["semantics"]["findings"].pop()
+        with self.assertRaisesRegex(ValueError,"缺少逐项"):
+            handoff(self.plan,self.path,incomplete)
         brief=handoff(self.plan,self.path,r)
+        from outline_delivery import manifest
+        result=manifest(self.plan)
+        self.assertTrue(result["production"]["requiresRenderedReview"])
+        for key in ("layout","visual"):
+            self.assertEqual(result["pages"][1][key],pages[1][key])
+        self.assertIn("排版提示（不上屏）　两图同高紧邻",brief)
+        self.assertIn("两阶段的交接位置",brief)
         self.assertIn("排版环节可自由安排页码、角标、来源行与阅读导航",brief)
         from reading_sheet import reading_sheet
         reason=self.plan["answers"]["q17"]["所选基线、指标或条件及理由"]["rows"]["count"]["clauses"][0]["text"]
@@ -186,6 +211,14 @@ class LogicTreeTests(unittest.TestCase):
         self.plan["deck"]["pages"][0]["goal"]+="另作比较。"
         with self.assertRaisesRegex(ValueError,"不对应"):
             handoff(self.plan,self.path,r)
+
+    def test_readback_can_reject_an_otherwise_accepted_outline(self):
+        def judge(payload):
+            return {"findings":[{"id":t["id"],"status":"不成立" if t["id"]=="readback.2" else "成立",
+                                 "reason":"仅测试协议"} for t in payload["checks"]]}
+        result=validate(self.plan,self.path,with_llm=True,provider=judge)
+        self.assertEqual(result["semantics"]["status"],"待修订")
+        self.assertEqual([r["id"] for r in result["semantics"]["findings"] if r["status"]!="成立"],["readback.2"])
 
     def test_missing_review_fails_instead_of_auto_approving(self):
         tasks=[{"id":"a","kind":"分句","evidence":[]}]

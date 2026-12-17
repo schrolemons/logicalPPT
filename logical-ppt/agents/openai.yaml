@@ -1,4 +1,4 @@
 interface:
   display_name: "logicalPPT · 论文内容大纲"
-  short_description: "核验页间、页内组件和段落内的论证，交付原素材、关键段落与重要分句。"
-  default_prompt: "请用$logical-ppt从论文原文PDF整理出组会逐页内容大纲，附原素材、关键文字和三处逻辑。如有我填写的问题集，请按其中的判断和重点组织讲解。完成后把大纲交给下游制作PPT。"
+  short_description: "整理组会大纲和排版要求，逐页核对论证，额外进行一轮模型自检。"
+  default_prompt: "请用$logical-ppt从论文原文PDF整理出组会逐页内容大纲，附原素材、关键文字和三处逻辑。如有我填写的问题集，请按其中的判断和重点组织讲解。按排版偏好逐页复读后交给下游制作PPT。交付前由模型检查实际放映画面并修正。"
