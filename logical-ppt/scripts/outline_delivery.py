@@ -43,14 +43,14 @@ def manifest(plan, asset_base=None):
                     "members":d["members"],"axis":d.get("axis",""),"edges":d["edges"]})
     for p in pages:
         pid=p["id"];row={"id":pid,"pageType":p.get("pageType","body"),"title":p["title"],"headings":p.get("headings",[]),
-            "section":p.get("section"),"components":[],"figures":page_assets(p,lex.get("figures",{}),lambda c:text_of(c,lex)),
+            "section":p.get("section"),"source_refs":p.get("evidence",[]),"components":[],"figures":page_assets(p,lex.get("figures",{}),lambda c:text_of(c,lex)),
             "emphasis":p.get("emphasis",[]),"speakerNotes":p.get("speech","")}
         for key in ("layout","visual"):
             if p.get(key):
                 row[key]=p[key]
         for c in p.get("components",[]):
-            row["components"].append({"id":c["id"],"presents":c.get("presents",[]),"uses":c.get("uses",[]),"kind":c.get("ui",{}).get("kind"),"title":c.get("title",""),
-                "labels":c.get("ui",{}).get("labels",[]),"clauses":[{"id":s["id"],"text":text_of(s,lex)} for s in c.get("clauses",[])],
+            row["components"].append({"id":c["id"],"source_refs":c.get("evidence",[]),"presents":c.get("presents",[]),"uses":c.get("uses",[]),"kind":c.get("ui",{}).get("kind"),"title":c.get("title",""),
+                "labels":c.get("ui",{}).get("labels",[]),"clauses":[{"id":s["id"],"text":text_of(s,lex),"source_refs":s.get("evidence",[])} for s in c.get("clauses",[])],
                 "table":c.get("tables",[]),"parallel":c.get("parallel",{})})
             draws(c,pid+"/"+c["id"],pid)
         draws(p,pid,pid)

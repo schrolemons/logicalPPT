@@ -24,6 +24,12 @@ class Outline(unittest.TestCase):
         self.assertEqual([r["id"] for r in m["pages"]],[r["id"] for r in plan["deck"]["pages"]])
         self.assertEqual(len(m["drawRelations"]),1)
         self.assertEqual(m["pages"][1]["speakerNotes"],p["speech"])
+        row=m["pages"][1]
+        comp=p["components"][0]
+        out=row["components"][0]
+        for source,export in [(p,row),(comp,out),(comp["clauses"][0],out["clauses"][0])]:
+            self.assertEqual(export["source_refs"],source["evidence"])
+            self.assertTrue(all(ref in m["sources"] for ref in export["source_refs"]))
         self.assertEqual(len(m["pages"][1]["components"]),len(p["components"]))
 
     def test_added_asset_links_to_two_components_without_a_shared_panel(self):
@@ -46,6 +52,32 @@ class Outline(unittest.TestCase):
             check=Check(plan,root);pictures(page,"p",check);self.assertFalse(check.issues,check.issues)
             usage["bindings"][0]["quote"]="未曾显示的文字"
             check=Check(plan,root);pictures(page,"p",check);self.assertTrue(check.issues)
+
+    def test_notes_follow_slide_order_and_skip_sources_only(self):
+        from pptx import Presentation
+        from tree_projection import verify
+        plan=sample("demo.pdf")
+        pages=[{"components":[],"speech":s} for s in ("输入为两项。","选中第二项。")]
+        plan["deck"]["pages"]=pages
+        with TemporaryDirectory() as temp:
+            target=Path(temp)/"notes.pptx"
+            deck=Presentation()
+            for p in pages:
+                slide=deck.slides.add_slide(deck.slide_layouts[6])
+                slide.notes_slide.notes_text_frame.text=p["speech"]+"\n[Sources]\n图2"
+            deck.save(target)
+            result=verify(plan,target,check_notes=True)
+            self.assertTrue(result["ok"],result)
+            self.assertEqual(result["notes_compared"],[1,2])
+            slide.notes_slide.notes_text_frame.text="选中第一项。\n[Sources]\n选中第二项。"
+            deck.save(target)
+            self.assertTrue(verify(plan,target)["ok"])
+            self.assertIn("P02 演讲者备注",verify(plan,target,check_notes=True)["errors"][0])
+            pages[0]["speech"]=" "
+            self.assertIn("P01 底稿缺少",verify(plan,target,check_notes=True)["errors"][0])
+            deck.slides[0]._element.set("show","0")
+            deck.save(target)
+            self.assertIn("被隐藏",verify(plan,target)["errors"][0])
 
     def test_rendered_slide_accepts_text_reflow_and_rejects_added_or_missing_content(self):
         from pptx import Presentation

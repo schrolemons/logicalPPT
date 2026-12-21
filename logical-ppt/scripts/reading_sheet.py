@@ -37,6 +37,6 @@ def reading_sheet(plan, path):
                            for label,row in answers]
             for label,answer,refs in entries:
                 locations = "、".join(dict.fromkeys(sources[r]["locator"] for r in refs))
-                lines.append("| "+" | ".join(map(cell,(label,answer,locations)))+" |")
+                lines.append("| "+" | ".join(("**"+cell(label)+"**",cell(answer),cell(locations)))+" |")
         lines.append("")
     return "\n".join(lines)

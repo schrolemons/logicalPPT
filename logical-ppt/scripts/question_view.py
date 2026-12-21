@@ -20,15 +20,16 @@ def render(questions, suffix):
     if suffix == ".md":
         lines=["# 论文解构问卷逻辑树","","**完整性**逐对象答全子问，**正确性**用论文证据核对回答，**一致性**核对不同问题是否沿用相同的对象、条件和指标。","","## PPT讲述顺序",""]
         lines.extend(f"- {section}" for section in sections)
-        lines.extend(["","## 答题依赖","","箭头表示下游作答要调用的上游答案。分组按问卷章序排列。跨章箭头只供取证、复核。","","```mermaid","flowchart TB"])
+        lines.extend(["","## 答题依赖","","箭头表示下游作答要调用的上游答案。分组按问卷章序排列。实线表示章内引用，虚线表示跨章引用。跨章箭头只供取证、复核。","","```mermaid","flowchart TB"])
         for index,(section,keys) in enumerate(sections.items()):
             lines.append(f'  subgraph section{index}["{section}"]')
             for key in keys:
                 lines.append(f'    {key}["{by_key[key]["id"].upper()} {title(by_key[key])}"]')
             lines.append('  end')
         for q in questions:
-            for i,edge in enumerate(q["parents"]):
-                arrow = "-->" if i==0 else "-.->"
+            for edge in q["parents"]:
+                same_section = by_key[edge["source"]]["section"] == q["section"]
+                arrow = "-->" if same_section else "-.->"
                 lines.append(f'  {edge["source"]} {arrow}|{edge["relation"]}| {q["key"]}')
         lines.extend(["```","","## 逐题必答项","","| 问题 | 核心词元 | 作答动作 | 必填项与范围 |","|---|---|---|---|"])
         for q in questions:

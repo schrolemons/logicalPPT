@@ -49,7 +49,7 @@ class LogicTreeTests(unittest.TestCase):
         expected={"q04":"说明思路的形象例子","q05":"研究动机或启发来源",
                   "q06":"宏观问题或总体挑战","q08":"未解决小问题对实际任务的影响",
                   "q11":"具体改变及其作用","q13":"步骤输出",
-                  "q15":"与已有路线的差异（如有）","q16":"实验开展方式","q19":"研究问题的答案"}
+                  "q15":"与已有路线的差异（如有）","q16":"实验开展方式","q19":"最终结论"}
         self.assertIn("【方法/主要贡献】",questions[10]["section"])
         for qid,part in expected.items():
             with self.subTest(part=part):
@@ -70,7 +70,7 @@ class LogicTreeTests(unittest.TestCase):
             return {"findings":[{"id":t["id"],"status":"成立","reason":"测试回执"} for t in batch["checks"]]}
         result=validate(self.plan,self.path,"answers",with_llm=True,provider=accept)
         self.assertEqual(result["semantics"]["status"],"通过")
-        for part,required in [("研究问题的答案","具体研究目标"),("处理步骤","改变对应的技术难点"),
+        for part,required in [("最终结论","具体研究目标"),("处理步骤","改变对应的技术难点"),
                               ("与已有路线的差异（如有）","逐路线做法")]:
             context={x["part"]:x for x in reviewed[part]["context"]}
             self.assertTrue(context[required]["answer"])
@@ -135,11 +135,11 @@ class LogicTreeTests(unittest.TestCase):
         self.plan["deck"]={"pages":[]}
         sheet=reading_sheet(self.plan,self.path)
         self.assertEqual(sheet.count("\n### "),len(questionnaire()[1]))
-        self.assertIn("短任务写入计数 · 成立条件",sheet)
-        self.assertIn("所选基线、指标或条件及理由",sheet)
+        self.assertIn("短任务写入计数 · 理论解释",sheet)
+        self.assertIn("纵轴设定",sheet)
         self.assertIn("示例材料第3行",sheet)
-        del self.plan["answers"]["q18"]["成立条件"]["rows"]["count"]
-        with self.assertRaisesRegex(ValueError,r"q18\.成立条件\.count"):
+        del self.plan["answers"]["q18"]["理论解释"]["rows"]["count"]
+        with self.assertRaisesRegex(ValueError,r"q18\.理论解释\.count"):
             reading_sheet(self.plan,self.path)
 
     def test_llm_tasks_and_digest_gate(self):
@@ -195,6 +195,11 @@ class LogicTreeTests(unittest.TestCase):
         incomplete["semantics"]["findings"].pop()
         with self.assertRaisesRegex(ValueError,"缺少逐项"):
             handoff(self.plan,self.path,incomplete)
+        for reason in ("   ",True):
+            invalid=copy.deepcopy(r)
+            invalid["semantics"]["findings"][0]["reason"]=reason
+            with self.assertRaisesRegex(ValueError,"缺少逐项"):
+                handoff(self.plan,self.path,invalid)
         brief=handoff(self.plan,self.path,r)
         from outline_delivery import manifest
         result=manifest(self.plan)
@@ -205,7 +210,7 @@ class LogicTreeTests(unittest.TestCase):
         self.assertIn("两阶段的交接位置",brief)
         self.assertIn("排版环节可自由安排页码、角标、来源行与阅读导航",brief)
         from reading_sheet import reading_sheet
-        reason=self.plan["answers"]["q17"]["所选基线、指标或条件及理由"]["rows"]["count"]["clauses"][0]["text"]
+        reason=self.plan["answers"]["q18"]["理论解释"]["rows"]["count"]["clauses"][0]["text"]
         self.assertIn(reason,reading_sheet(self.plan,self.path))
         self.assertNotIn(reason,brief)
         self.plan["deck"]["pages"][0]["goal"]+="另作比较。"

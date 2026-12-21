@@ -17,6 +17,9 @@ def validate_schema(schema):
     if len(by_key) != len(questions) or len({q["prompt"] for q in questions}) != len(questions):
         raise ValueError("问卷题目编号或题干重复。")
     for group in groups.values():
+        cap = group.get("maxItems")
+        if cap is not None and (type(cap) is not int or cap < 1):
+            raise ValueError("对象清单的数量上限须为正整数。")
         if any(g not in groups or rule not in ("required","optional") for g,rule in group["links"].items()):
             raise ValueError("对象清单的关联规则无效。")
     fields = set()
@@ -34,6 +37,12 @@ def validate_schema(schema):
             if field in fields or (group is not None and group not in groups):
                 raise ValueError("必答项名称重复或引用未知对象："+field)
             fields.add(field)
+        if any(field not in q["fields"] or kind not in ("keywords", "single_sentence")
+               for field, kind in q.get("answerFormats", {}).items()):
+            raise ValueError("答案格式引用未知必答项或格式："+key)
+        if any(field not in q["fields"] or not meaningful(criterion)
+               for field, criterion in q.get("answerCriteria", {}).items()):
+            raise ValueError("作答要求须指向具体必答项："+key)
         predecessors = {f:[] for f in q["fields"]}
         for edge in q.get("within",[]):
             up,down = edge["upstream"],edge["downstream"]
@@ -101,6 +110,17 @@ def meaningful(value):
     return value.lower() not in {"", "待填", "待定", "待补", "todo", "tbd", "待填写", "…", "...", "xxx"} and not re.fullmatch(r"[_＿\s]+", value)
 
 
+def answer_format_error(value, answer_format):
+    if answer_format == "keywords" and ("\n" in value or re.search(r"[。！？!?；;：:]", value)):
+        return "只列关键词或名词短语，用顿号分隔。"
+    if answer_format == "single_sentence":
+        from discourse_units import source_units
+        sentences = re.split(r"[！？!?]", value.rstrip().rstrip("！？!?"))
+        if len(sentences) > 1 or len(source_units(value)) > 1:
+            return "本项只用一句话。例子放在对应子问。"
+    return ""
+
+
 def check_objects(check):
     registry = mapping(check.plan.get("answerObjects"))
     check.require(set(registry) == set(GROUPS), "answerObjects", "按问卷登记对象清单。")
@@ -111,6 +131,9 @@ def check_objects(check):
         loc = "answerObjects." + group
         check.require(isinstance(entry.get("items"), dict), loc, "items须按对象编号登记。")
         manifest, names = [], set()
+        cap = spec.get("maxItems")
+        if cap is not None:
+            check.require(len(members[group]) <= cap, loc, f"{spec['label']}最多展开{cap}项。")
         evidence = check.refs(entry.get("coverageEvidence"),loc+".coverageEvidence")
         scope_refs = list(evidence)
         if not members[group]:
@@ -210,8 +233,18 @@ def check_answers(check, questions):
                 words = [check.clause(c, f"{at}.clauses[{i}]") for i,c in enumerate(clauses,1)]
                 check.require(all(meaningful(w) for w in words),at,"填写实际内容，不能保留占位符。")
                 refs = check.refs(row.get("evidence"),at+".evidence")
+                answer = "".join(words)
+                error = answer_format_error(answer, q.get("answerFormats", {}).get(part))
+                check.require(not error, at, error)
                 task = {"id":at,"kind":"问答","question":q["question"],"part":part,
-                        "actions":q["actions"],"answer":"".join(words),"evidence":refs}
+                        "otherParts":[field for field in q["parts"] if field != part],
+                        "actions":q["actions"],"answer":answer,
+                        "answerUnits":[{"id": f"{at}.clauses[{i}]", "text": word}
+                                       for i, word in enumerate(words, 1)],
+                        "evidence":refs}
+                criterion = q.get("answerCriteria", {}).get(part)
+                if criterion:
+                    task["criterion"] = criterion
                 if group:
                     obj = mapping(expected[ident])
                     objrefs = obj.get("evidence",[])

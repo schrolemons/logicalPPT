@@ -14,7 +14,7 @@ logicalPPT交付从首页、目录到结论的逐页内容，包括**关键段�
 
 ## 问卷中的问题怎样相互引用
 
-每个节点是一道题，箭头从提供答案的问题指向引用它的问题。实线表示章内引用，虚线表示跨章引用。左侧七行保留PPT讲述顺序。
+每个节点是一道题，箭头从提供答案的问题指向引用它的问题。[问卷逻辑树](logical-ppt/references/问卷逻辑树.md)中的实线表示章内引用，虚线表示跨章引用。左侧七行保留PPT讲述顺序。
 
 ![问卷的21道题与27条答题依赖，按PPT的七个章节分行展示](docs/figures/question-dependencies.png)
 
@@ -50,7 +50,9 @@ logicalPPT交付从首页、目录到结论的逐页内容，包括**关键段�
 
 ## 开始使用
 
-从[GitHub Releases](https://github.com/schrolemons/logicalPPT/releases/latest)下载`logicalPPT.skill`，按ZIP解压到`~/.codex/skills/`。在Codex新会话中附上论文PDF，可以这样提出要求。
+需要主分支最新功能时，复制本仓库的[`logical-ppt`](logical-ppt/)目录到`~/.codex/skills/`。只审阅现稿或局部改版时，直接提供现稿和范围即可。完整大纲的制作清单保留页、组件和分句的来源，定稿讲稿可用[`--check-notes`](logical-ppt/references/workflow-layout.md#运行和交付)逐页对照成品备注。
+
+也可以从[GitHub Releases](https://github.com/schrolemons/logicalPPT/releases/latest)下载`logicalPPT.skill`，按ZIP解压到`~/.codex/skills/`。在Codex新会话中附上论文PDF，可以这样提出要求。
 
 > 用logicalPPT把这篇论文整理成15分钟的组会内容大纲。
 

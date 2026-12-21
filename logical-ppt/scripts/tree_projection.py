@@ -15,12 +15,30 @@ def gap(a,b,aspect):
     y=max(0,a[1]-b[3],b[1]-a[3])
     return math.hypot(x,y)
 
-def verify(plan, pptx, limit=.12):
+def speaker_text(arc, links):
+    """Read body placeholders on this slide only, excluding source and backup blocks."""
+    part=next((target for kind,target in links.values() if kind=="notesSlide"),None)
+    if not part:
+        return ""
+    lines=[]
+    for shape in ET.fromstring(arc.read(part)).findall(".//{*}sp"):
+        ph=shape.find(".//{*}ph")
+        if ph is None or ph.get("type")!="body":
+            continue
+        for line in text_lines(shape):
+            if line.startswith(("[Sources]","[来源]","[补充备查]")):
+                break
+            lines.append(line)
+    return "".join(lines)
+
+
+def verify(plan, pptx, limit=.12, *, check_notes=False):
     errors=[]
     if not 0<limit<=1:
         raise ValueError("max-gap必须大于零，且不超过一页高度。")
     pages=items(record(plan.get("deck")).get("pages"))
     if not pages:raise ValueError("底稿无页。")
+    checked_notes=[]
     with ZipFile(pptx) as arc:
         main=next(path for kind,path in rels(arc,"").values() if kind=="officeDocument")
         pres=ET.fromstring(arc.read(main))
@@ -32,9 +50,20 @@ def verify(plan, pptx, limit=.12):
         if len(pages)!=len(parts):errors.append("内容树页数与投影不一致。")
         for i,(page,slide) in enumerate(zip(pages,parts),1):
             shown,shapes,_=slide_shapes(arc,slide,w,h)
+            if not shown:
+                errors.append(f"P{i:02} 已登记的页面在放映中被隐藏。")
+                continue
             shapes=[s for j,s in enumerate(shapes) if s.box[2]>s.box[0] and s.box[3]>s.box[1]
-                    and not any(covers(front,s) for front in shapes[j+1:])] if shown else []
+                    and not any(covers(front,s) for front in shapes[j+1:])]
             rel=rels(arc,slide); pics={}; projected=set(); bound=set()
+            if check_notes:
+                speech=page.get("speech")
+                if not isinstance(speech,str) or not speech.strip():
+                    errors.append(f"P{i:02} 底稿缺少可核对的讲稿。")
+                else:
+                    checked_notes.append(i)
+                    if "".join(speech.split())!="".join(speaker_text(arc,rel).split()):
+                        errors.append(f"P{i:02} 演讲者备注与底稿讲稿不符或缺失。")
             for shape in shapes:
                 fill=shape.node.find("{*}blipFill")
                 if fill is None:fill=shape.node.find("{*}spPr/{*}blipFill")
@@ -103,12 +132,16 @@ def verify(plan, pptx, limit=.12):
                                 errors.append(f"P{i:02} {fid}.{pid} 图旁未找到「{quote}」（间距上限为页高的{limit:.0%}）。")
             for sid in sorted(projected-bound):
                 errors.append(f"P{i:02} 图片形状{sid}没有绑定到此页已复核的裁图。")
-    return {"ok":not errors,"errors":errors,"max_gap_in_slide_heights":limit}
+    result={"ok":not errors,"errors":errors,"max_gap_in_slide_heights":limit}
+    if check_notes:
+        result["notes_compared"]=checked_notes
+    return result
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("draft",type=Path);parser.add_argument("pptx",type=Path)
     parser.add_argument("--max-gap",type=float,default=.12)
+    parser.add_argument("--check-notes",action="store_true",help="逐页核对完整讲稿与演讲者备注")
     a=parser.parse_args()
-    result=verify(json.loads(a.draft.read_text(encoding="utf-8-sig")),a.pptx,a.max_gap)
+    result=verify(json.loads(a.draft.read_text(encoding="utf-8-sig")),a.pptx,a.max_gap,check_notes=a.check_notes)
     print(json.dumps(result,ensure_ascii=False,indent=2));raise SystemExit(0 if result["ok"] else 1)

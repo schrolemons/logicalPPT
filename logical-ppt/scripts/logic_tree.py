@@ -30,19 +30,18 @@ def validate(data,path,stage="content",with_llm=False,provider=None):
     return report
 
 def handoff(data,path,receipt):
-    report=validate(data,path)
-    if not report["structure"]["ok"]:
+    check=Check(data,path.parent)
+    if not check.run()["ok"]:
         raise ValueError("底稿结构仍有错误，先运行check。")
-    if receipt.get("digest")!=report["digest"] or receipt.get("stage")!="content":
+    if receipt.get("digest")!=digest(data) or receipt.get("stage")!="content":
         raise ValueError("回执与当前内容树不对应，请重新运行检查。")
     semantic=record(receipt.get("semantics"))
-    check=Check(data,path.parent)
-    check.run()
     expected={task["id"] for task in check.tasks}
     findings=items(semantic.get("findings"))
     if (semantic.get("status")!="通过" or len(findings)!=len(expected)
         or {r.get("id") for r in findings if isinstance(r,dict) and isinstance(r.get("id"),str)}!=expected
-        or any(not isinstance(r,dict) or r.get("status")!="成立" or not r.get("reason") for r in findings)):
+        or any(not isinstance(r,dict) or r.get("status")!="成立" or not isinstance(r.get("reason"),str)
+               or not r["reason"].strip() for r in findings)):
         raise ValueError("当前内容仍缺少逐项通过的语义回执。")
     from outline_delivery import full_issues, manifest, PRODUCTION_RULES
     if data.get("documentScope")!="full":
@@ -62,6 +61,7 @@ def handoff(data,path,receipt):
     lex=data["lexicon"]
     for page in data["deck"]["pages"]:
         output.append(f"## {page['title']}")
+        output.append(f"- 制作定位（不上屏）　{page['id']}")
         output.extend(f"- 小标题　{s}" for s in page["headings"])
         output.append(f"- 页目的　{page['goal']}")
         for key,label in (("layout","排版"),("visual","图示")):
@@ -211,6 +211,9 @@ def main():
     sheet=subs.add_parser("reading-sheet",help="按原题导出给汇报人阅读、查证与备答的Markdown解构表")
     sheet.add_argument("draft",type=Path)
     sheet.add_argument("output",type=Path)
+    audit=subs.add_parser("audit-reading",help="清点Markdown解构表的原题和答文，可逐题检查切题性")
+    audit.add_argument("sheet",type=Path)
+    audit.add_argument("--review",action="store_true",help="逐题复核切题性，原文查证另行进行")
     graph=subs.add_parser("question-tree",help="导出问卷的作答依赖、词元、动作和讲述章序")
     graph.add_argument("output",type=Path)
     blanks=subs.add_parser("blanks",help="按已登记的对象展开必答行，保留已填答案")
@@ -218,6 +221,16 @@ def main():
     blanks.add_argument("output",type=Path)
     arg=parser.parse_args()
     try:
+        if arg.command=="audit-reading":
+            from reading_audit import audit_markdown
+            result=audit_markdown(arg.sheet.read_text("utf-8-sig"),questionnaire()[1])
+            if arg.review and result["ok"]:
+                from tree_review import review
+                result["semantics"]=review(result["checks"],{})
+            elif arg.review:
+                result["semantics"]={"status":"待修订","reason":"先修复缺题、题干或格式错误。"}
+            print(json.dumps(result,ensure_ascii=False,indent=2))
+            return 0 if result["ok"] and (not arg.review or result["semantics"]["status"]=="通过") else 1
         if arg.command=="question-tree":
             from question_view import render
             content=render(questionnaire()[1],arg.output.suffix.lower())
