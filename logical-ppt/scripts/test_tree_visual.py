@@ -27,6 +27,7 @@ class VisualMembers(unittest.TestCase):
                   "locator":"图1","purpose":"解释两条传递路线","parts":{
                     "upper":{"label":"上支","box":[0,0,1,.5]},"lower":{"label":"下支","box":[0,.5,1,.5]}}}
         self.plan["lexicon"]["figures"]["fig"]=self.fig
+        self.page["contextInput"]["entries"]["c1"]["answer"]="执行端读取任务队列"
         self.comp["ui"].update(figure="fig",labels=["执行端读取任务队列","上支一次写入","下支两次写入"],
              bindings=[{"figure":"fig","part":p,"component":"c1","quote":q} for p,q in
                              (("upper","上支一次写入"),("lower","下支两次写入"))])
@@ -44,6 +45,8 @@ class VisualMembers(unittest.TestCase):
         validate(self.plan,self.path,with_llm=True,provider=accept)
         self.assertEqual(len(seen),1)
         self.assertEqual(Path(seen[0]["_image"]),self.pic)
+        self.assertEqual(seen[0]["componentGoal"],self.comp["goal"])
+        self.assertEqual(seen[0]["pageGoal"],self.page["goal"])
         self.assertEqual(Path(readbacks[2]["_images"][0][0]),self.pic)
         self.assertEqual(readbacks[2]["_images"][0][1],self.fig["sha256"])
         self.comp["ui"]["bindings"].pop()
@@ -101,6 +104,9 @@ class VisualMembers(unittest.TestCase):
         self.page["components"][1]["id"]="c2";self.page["components"][1]["ui"]={"kind":"要点","labels":["第二种执行方式"]}
         for c in self.page["components"]:c["position"]={"parallel":"组件"}
         self.page["headings"].append("执行方式")
+        self.page["contextInput"]={"question":"有哪些执行方式？","entries":{
+            "c1":{"answer":"执行端读取任务队列","reason":"第一种方式。"},
+            "c2":{"answer":"第二种执行方式","reason":"第二种方式。"}}}
         self.page["diamonds"]=[{"id":"parallel","pattern":"并列","axis":"执行方式","members":["c1","c2"],"edges":[]}]
         self.assertFalse(self.errors())
     def test_projected_neighbourhood(self):

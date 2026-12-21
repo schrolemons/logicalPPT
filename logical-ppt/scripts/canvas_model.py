@@ -39,8 +39,20 @@ def compile_model(plan, *, retain_source_picture_nodes=False):
             text_blocks.extend("".join(v) for k,v in blocks.items() if k.rsplit(":",1)[-1] in ("屏显原文","要点名"))
             return list(dict.fromkeys(text_blocks))
         return list(dict.fromkeys(["".join(v) for v in blocks.values()] or n.get("ui",{}).get("labels",[])))
+    def component_text(comp):
+        peer=comp.get("parallel",{})
+        columns=peer.get("columns",[])
+        cells=[part for row in peer.get("members",[]) for part in
+               [row["label"],*(row.get("values",{}).get(k,"") for k in columns)]]
+        return " ".join(x for x in [*comp.get("ui",{}).get("labels",[]),
+                        *(text_of(s,lex) for s in comp.get("clauses",[])),
+                        peer.get("axis",""),*columns,*cells] if x)
+
     def page_text(page):
-        return " ".join([page.get("title","")]+[part for c in page.get("components",[]) for part in (printed_blocks(c)+[text_of(s,lex) for s in c.get("clauses",[])])])
+        if plan.get("view")=="pptx":
+            return " ".join([page.get("title","")]+[part for c in page.get("components",[]) for part in (printed_blocks(c)+[text_of(s,lex) for s in c.get("clauses",[])])])
+        return " ".join(x for x in [page.get("title",""),*page.get("headings",[]),
+                        *(component_text(c) for c in page.get("components",[]))] if x)
     def layer(owner,raw,depth,key,parent_hook=""):
         data={n["id"]:n for n in raw}
         screen={}
@@ -168,7 +180,12 @@ def compile_model(plan, *, retain_source_picture_nodes=False):
         spec=owner.get("contextInput") or config.get("scopeInputs",{}).get(key)
         if spec or ((config.get("requireInputs") or plan.get("requireInputs")) and nodes):
             from scope_inputs import checked_inputs
-            corpus={n["id"]:" ".join([n["summaryTitle"],*n["description"],n["screen"]]) for n in nodes}
+            # The compact card may display only the first excerpt. Check the actual source.
+            if plan.get("view")=="pptx":
+                corpus={n["id"]:" ".join([n["summaryTitle"],*n["description"],n["screen"]]) for n in nodes}
+            else:
+                visible={"页间":page_text,"页内":component_text,"分句":lambda s:text_of(s,lex)}[depth]
+                corpus={n["id"]:visible(n) for n in raw}
             entries=checked_inputs(corpus,edges,spec,key)
             levels[key].update(contextQuestion=spec["question"],contextEdges=entries)
             for entry in entries:

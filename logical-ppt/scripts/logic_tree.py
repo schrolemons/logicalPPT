@@ -98,8 +98,9 @@ def handoff(data,path,receipt):
             if diamond["pattern"]=="并列":
                 output.append("- 共同维度　"+diamond["axis"]+"　成员："+"、".join(diamond["members"]))
             output.extend(f"  - {e['from']} → {e['to']}（{e['type']}）　{e['answer']}" for e in diamond["edges"])
-        if page.get("emphasis"):
-            output.append("标红加粗　"+"、".join(page["emphasis"]))
+        for key,label in (("emphasis","标红加粗"),("blueEmphasis","标蓝加粗")):
+            if page.get(key):
+                output.append(label+"　"+"、".join(page[key]))
         if page.get("speech"):output.append("讲稿　"+page["speech"])
     output.append("## 翻页逻辑")
     for di in data["deck"]["diamonds"]:

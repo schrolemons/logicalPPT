@@ -15,6 +15,16 @@ class GraphView(unittest.TestCase):
         self.assertEqual(edge["label"],"共同条件")
         self.assertEqual(edge["reason"],"相同的测量条件限定可以比较的读数。")
 
+    def test_entry_can_quote_visible_content_after_the_card_excerpt(self):
+        entry=self.plan["deck"]["contextInput"]["entries"]["p1"]
+        entry["answer"]="省去中转进程的缓冲写入"
+        graph=compile_model(self.plan)["levels"]["deck"]
+        self.assertNotIn(entry["answer"],str(graph["nodes"][0]["description"]))
+        self.assertEqual(graph["contextEdges"][0]["answerQuote"],entry["answer"])
+        entry["answer"]="只有讲稿提到的依据"
+        with self.assertRaisesRegex(ValueError,"可见内容"):
+            compile_model(self.plan)
+
     def test_stars_only_represent_declared_paths(self):
         compiled=compile_model(self.plan)
         for graph in compiled["levels"].values():
@@ -65,11 +75,15 @@ class GraphView(unittest.TestCase):
                 self.assertTrue({"summaryTitle","description","links","goal","hook","position"}<=n.keys())
                 if n["links"]["children"]:self.assertIn(n["links"]["children"],model["levels"])
     def test_independent_peers_are_not_causal_edges(self):
+        self.plan["deck"]["contextInput"]["entries"].update({
+            "p2":{"answer":"写入阶段","reason":"解释写入。"},
+            "p3":{"answer":"读取阶段","reason":"解释读取。"}})
         self.plan["deck"]["diamonds"]=[{"pattern":"并列","axis":"任务范围","members":["p2","p3"],"edges":[]}]
         graph=compile_model(self.plan)["levels"]["deck"]
         self.assertFalse(graph["edges"])
         self.assertEqual([b["node"] for b in graph["diamonds"][0]["bindings"]],["p2","p3"])
     def test_missing_explanation_is_visible(self):
+        self.plan["deck"]["contextInput"]["entries"]["p3"]={"answer":"读取阶段","reason":"解释读取。"}
         self.plan["deck"]["diamonds"]=[]
         self.plan["deck"]["edges"]=[{"from":"p1","to":"p2","type":"比较"}]
         e=compile_model(self.plan)["levels"]["deck"]["edges"][0]

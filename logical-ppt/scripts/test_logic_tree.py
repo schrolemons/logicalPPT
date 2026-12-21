@@ -142,12 +142,23 @@ class LogicTreeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,r"q18\.理论解释\.count"):
             reading_sheet(self.plan,self.path)
 
+    def test_field_emphasis(self):
+        page=self.plan["deck"]["pages"][1]
+        page.update(emphasis=["直接入队"],blueEmphasis=["执行端"])
+        self.assertEqual(self.errors(),"")
+        page["blueEmphasis"]=["直接入队"]
+        self.assertIn("同时标红和标蓝",self.errors())
+        for invalid in ("执行端", [None], ["只在讲稿中出现"]):
+            page["blueEmphasis"]=invalid
+            self.assertIn("加粗标蓝",self.errors())
+
     def test_llm_tasks_and_digest_gate(self):
         kinds=Counter()
         readbacks=[]
         def accepted(payload):
             if any(t["kind"]=="屏显复读" for t in payload["checks"]):
                 self.assertFalse(payload["sources"])
+                self.assertEqual(len(payload["checks"]),1)
                 for task in payload["checks"]:
                     self.assertEqual(task["kind"],"屏显复读")
                     self.assertEqual(set(task["screen"]),{"title","headings","components","tables"})
@@ -183,7 +194,8 @@ class LogicTreeTests(unittest.TestCase):
             for comp in page["components"]:
                 comp["presents"]=[keys[0]]
         pages[-1]["pageType"]="conclusion"
-        pages[1].update(layout="两图同高紧邻",visual={"重点":"两阶段的交接位置"})
+        pages[1].update(layout="两图同高紧邻",visual={"重点":"两阶段的交接位置"},
+                        emphasis=["直接入队"],blueEmphasis=["执行端"])
         r=validate(self.plan,self.path,with_llm=True,provider=accepted)
         self.assertTrue(r["structure"]["ok"],r["structure"]["errors"])
         self.assertTrue({"问答","逻辑边","前缀提问","分句","菱形范式","章节归属"} <= set(kinds))
@@ -191,6 +203,16 @@ class LogicTreeTests(unittest.TestCase):
         self.assertEqual([x["number"] for x in readbacks],list(range(1,len(pages)+1)))
         self.assertIsNone(readbacks[0]["previous"])
         self.assertEqual(readbacks[1]["previous"],readbacks[0]["screen"])
+        stale=copy.deepcopy(r)
+        stale["semantics"]["findings"]=[row for row in stale["semantics"]["findings"]
+                                          if not row["id"].startswith(("fluency.","spoken."))]
+        with self.assertRaisesRegex(ValueError,"缺少逐项"):
+            handoff(self.plan,self.path,stale)
+        for prefix in ("purpose.","link.","coverage."):
+            old=copy.deepcopy(r)
+            old["semantics"]["findings"]=[v for v in old["semantics"]["findings"] if not v["id"].startswith(prefix)]
+            with self.assertRaisesRegex(ValueError,"缺少逐项"):
+                handoff(self.plan,self.path,old)
         incomplete=copy.deepcopy(r)
         incomplete["semantics"]["findings"].pop()
         with self.assertRaisesRegex(ValueError,"缺少逐项"):
@@ -204,7 +226,9 @@ class LogicTreeTests(unittest.TestCase):
         from outline_delivery import manifest
         result=manifest(self.plan)
         self.assertTrue(result["production"]["requiresRenderedReview"])
-        for key in ("layout","visual"):
+        self.assertIn("标红加粗　直接入队",brief)
+        self.assertIn("标蓝加粗　执行端",brief)
+        for key in ("layout","visual","emphasis","blueEmphasis"):
             self.assertEqual(result["pages"][1][key],pages[1][key])
         self.assertIn("排版提示（不上屏）　两图同高紧邻",brief)
         self.assertIn("两阶段的交接位置",brief)
@@ -216,6 +240,153 @@ class LogicTreeTests(unittest.TestCase):
         self.plan["deck"]["pages"][0]["goal"]+="另作比较。"
         with self.assertRaisesRegex(ValueError,"不对应"):
             handoff(self.plan,self.path,r)
+
+    def test_all_purposes_reach_review_even_without_a_sibling_edge(self):
+        from tree_check import Check
+        def payloads():
+            check=Check(self.plan,self.base)
+            self.assertTrue(check.run()["ok"],check.issues)
+            return {t["id"]:t for t in check.tasks}
+        original=payloads()
+        pages=self.plan["deck"]["pages"]
+        for page in pages:
+            root="deck."+page["id"]
+            self.assertEqual(original["purpose."+root]["goal"],page["goal"])
+            for comp in page["components"]:
+                key=root+"."+comp["id"]
+                self.assertEqual(original["purpose."+key]["goal"],comp["goal"])
+                for clause in comp["clauses"]:
+                    t=original[key+"."+clause["id"]]
+                    self.assertEqual(t["parentGoal"],comp["goal"])
+                    self.assertEqual(t["goal"],clause["goal"])
+        bad="证明系统吞吐量翻倍。"
+        pages[1]["components"][0]["goal"]=bad
+        sent=payloads()
+        self.assertNotEqual(original,sent)
+        self.assertEqual(sent["purpose.deck.p2.c1"]["goal"],bad)
+        entry=sent["deck.p2.entry.c1"]
+        self.assertEqual(entry["goal"],bad)
+        self.assertTrue(entry["evidence"])
+        self.assertIn(entry["answer"],entry["target"])
+        self.assertNotIn(bad,str([t for t in sent.values() if t["kind"] in ("前缀提问","屏显复读","屏显流畅度")]))
+
+    def test_missing_parent_cannot_be_waived_by_disabling_a_flag(self):
+        self.plan["requireInputs"]=False
+        del self.plan["deck"]["pages"][1]["contextInput"]
+        self.assertIn("缺少上位问题",self.errors())
+
+    def test_extra_inference_must_have_a_separate_verdict(self):
+        from tree_check import internal_links
+        page=self.plan["deck"]["pages"][1]
+        clause=page["components"][0]["clauses"][2]
+        clause["text"]=clause["text"][:-1]+"，因此系统吞吐量翻倍。"
+        page["speech"]=clause["text"]+"\n[Sources]\n不应送审，因此排除。"
+        target="link.deck.p2.c1.s3.2"
+        inspected={}
+        def fake(payload):
+            rows=[]
+            for t in payload["checks"]:
+                if t["kind"]=="句内关系":
+                    self.assertTrue(set(t["evidence"])<=payload["sources"].keys())
+                    inspected[t["id"]]=t
+                rows.append(dict(id=t["id"],status="依据不足" if t["id"]==target else "成立",reason="测试回执"))
+            return {"findings":rows}
+        r=validate(self.plan,self.path,with_llm=True,provider=fake)
+        self.assertEqual(r["semantics"]["status"],"待修订")
+        self.assertIn("写入次数从两次减到一次",inspected[target]["prefix"])
+        self.assertIn("吞吐量翻倍",inspected[target]["focus"])
+        self.assertEqual(inspected[target]["text"],clause["text"])
+        self.assertIn("link.spoken.p2.1.2",inspected)
+        self.assertNotIn("不应送审",str(inspected))
+        self.assertFalse(list(internal_links("n","共有1,024个样本。",[])))
+        self.assertEqual(len(list(internal_links("n","样本分两组，100个用于训练。",[]))),1)
+        self.assertEqual(len(list(internal_links("n","写入次数减半意味着吞吐量翻倍。",[]))),1)
+
+    def test_coverage_uses_sources_for_absent_members(self):
+        self.plan["paper"]["sources"]["modes"]={"locator":"模拟材料","quote":"全部模式为训练、验证和推理。"}
+        comp=self.plan["deck"]["pages"][2]["components"][0]
+        comp.update(goal="列出全部运行模式。",parallel={"axis":"运行模式","coverageEvidence":["modes"],
+            "members":[{"id":"train","label":"训练"},{"id":"infer","label":"推理"}]})
+        seen=[]
+        def review_scope(payload):
+            rows=[]
+            for t in payload["checks"]:
+                status="成立"
+                if t["kind"]=="分支覆盖":
+                    seen.append(t["id"])
+                    if t["id"]=="coverage.deck.p3.c1.parallel":
+                        self.assertIn("验证",payload["sources"]["modes"]["quote"])
+                        self.assertIn("modes",t["evidence"])
+                        self.assertEqual(t["parentGoal"],comp["goal"])
+                        if "验证" not in t["members"]:status="不成立"
+                rows.append(dict(id=t["id"],status=status,reason="模拟逐项复核"))
+            return {"findings":rows}
+        def run():
+            return validate(self.plan,self.path,with_llm=True,provider=review_scope)["semantics"]["status"]
+        self.assertEqual(run(),"待修订")
+        self.assertIn("coverage.deck.whole",seen)
+        comp["parallel"]["members"].append({"id":"validate","label":"验证"})
+        self.assertEqual(run(),"通过")
+        comp["parallel"]["coverageEvidence"]=["absent"]
+        self.assertIn("已登记原文",self.errors())
+
+    def test_fluency_context_and_isolation(self):
+        page=self.plan["deck"]["pages"][1]
+        page["speech"]="讲稿专用。分数低于0.80时，客服复核。\r\n[Sources]\r\n资料定位"
+        calls=[]
+        def capture(payload):
+            if any(t["kind"].endswith("流畅度") for t in payload["checks"]):
+                self.assertEqual(len({t["kind"] for t in payload["checks"]}),1)
+                self.assertFalse(payload["sources"])
+                calls.extend(payload["checks"])
+            return {"findings":[dict(id=t["id"],status="成立",reason="测试回执") for t in payload["checks"]]}
+        result=validate(self.plan,self.path,with_llm=True,provider=capture)
+        self.assertEqual(result["semantics"]["status"],"通过")
+        screen=[t for t in calls if t["kind"]=="屏显流畅度"]
+        self.assertEqual([t["id"] for t in screen],["fluency.p2.c1.s1","fluency.p2.c1.s2","fluency.p2.c1.s3"])
+        self.assertEqual(screen[1]["before"],screen[0]["text"])
+        self.assertEqual(screen[1]["after"],screen[2]["text"])
+        self.assertEqual(screen[1]["labels"],page["components"][0]["ui"]["labels"])
+        self.assertNotIn("讲稿专用",str(screen))
+        self.assertNotIn("资料定位",str(calls))
+        spoken=[t for t in calls if t["id"].startswith("spoken.p2.")]
+        self.assertEqual([t["text"] for t in spoken],["讲稿专用。","分数低于0.80时，客服复核。"])
+        self.assertTrue(all(not ({"goal","evidence","speech","answers"} & t.keys()) for t in calls))
+
+    def test_disfluent_clause_requires_revision(self):
+        target="fluency.p2.c1.s3"
+        def judge(payload):
+            return {"findings":[dict(id=t["id"],status="不成立" if t["id"]==target else "成立",
+                                     reason="测试回执，主语错配" if t["id"]==target else "测试回执")
+                                for t in payload["checks"]]}
+        clause=self.plan["deck"]["pages"][1]["components"][0]["clauses"][2]
+        clause["text"]="入口直接写入后，任务降低写入次数从两次减到一次。"
+        report=validate(self.plan,self.path,with_llm=True,provider=judge)
+        self.assertTrue(report["structure"]["ok"])
+        self.assertEqual(report["semantics"]["status"],"待修订")
+        rejected=[t["id"] for t in report["semantics"]["findings"] if t["status"]!="成立"]
+        self.assertEqual(rejected,[target])
+
+    def test_fluency_prompt_and_short_labels(self):
+        from tree_check import fluency_checks
+        from tree_review import FLUENCY_PROMPT,codex_review
+        from subprocess import CompletedProcess
+        page=self.plan["deck"]["pages"][1]
+        comp=page["components"][0]
+        comp["ui"]={"kind":"表格","labels":["工单去向"]}
+        comp["clauses"]=[{"id":"cell","text":"客服复核"}]
+        del page["speech"]
+        checks=list(fluency_checks(page,{},2))
+        self.assertEqual(len(checks),1)
+        self.assertEqual(checks[0]["form"],"表格")
+        self.assertEqual(checks[0]["labels"],["工单去向"])
+        def fake(args,**kw):
+            self.assertTrue(kw["input"].startswith(FLUENCY_PROMPT))
+            self.assertIn("客服复核",kw["input"])
+            Path(args[args.index("--output-last-message")+1]).write_text('{"findings":[]}',encoding="utf8")
+            return CompletedProcess(args,0)
+        with patch("shutil.which",return_value="codex"),patch("tree_review.subprocess.run",side_effect=fake):
+            codex_review({"checks":checks,"sources":{}})
 
     def test_readback_can_reject_an_otherwise_accepted_outline(self):
         def judge(payload):

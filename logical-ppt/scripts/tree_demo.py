@@ -50,8 +50,8 @@ def meta(id_,goal,position,opens=None,takes=None):
 def edge(a,b,kind,point,answer):
     return {"from":a,"to":b,"type":kind,"point":point,"answer":answer}
 
-def diagram(id_,labels,position=None,opens=None,takes=None):
-    return {**meta(id_,"以同一写入次数比较两条任务路径。",position or {},opens,takes),
+def diagram(id_,goal,labels,position=None,opens=None,takes=None):
+    return {**meta(id_,goal,position or {},opens,takes),
             "ui":{"kind":"逻辑图","labels":labels},"clauses":[],"diamonds":[]}
 
 def sample(paper):
@@ -153,43 +153,54 @@ def sample(paper):
                     sentence,refs=answers[part]
                 cell[part]["rows"][member]={"clauses":[{"text":sentence}],"evidence":refs}
     graph_id="whole"
-    root={**meta("p1","交代任务绕过中转后，为什么减少写入。",{graph_id:"总"},
+    root={**meta("p1","比较两种写入路径，说明任务入队后还需读取。",{graph_id:"总"},
                  {"write":("任务怎样进入队列？",["任务"]),
-                  "read":("入队的任务由谁取走？",["任务"])}),
-          "title":"任务交接总览","headings":["两条路径的写入次数"],
-          "speech":"先比较直接写入与经中转，再说明执行端如何读取。",
+                  "read":("谁读取入队的任务？",["任务"])}),
+          "title":"任务交接总览","headings":["每秒输入50项短任务时两条路径的写入次数"],
+          "speech":"先比较两种路径的写入次数，再看执行端怎样读取任务。",
           "components":[
-            diagram("relay",["经中转进程","写入次数","每项任务写入两次"],
+            diagram("relay","交代中转路径每项任务写入两次。",["中转进程先写缓冲区，再写入队列","写入次数","每项任务写入两次"],
                     {"compare":"方向"},{"write":("多出来的是哪次任务写入？",["任务"])}),
-            diagram("direct",["直接写入队列","写入次数","每项任务写入一次"],
+            diagram("direct","交代直接入队时每项任务只写入一次。",["直接写入队列","写入次数","每项任务写入一次"],
                     {"compare":"方向"},{"keep":("直接方案保留哪次任务写入？",["任务"])}),
-            diagram("finding",["写入次数","入口直接把任务入队，省去中转进程的缓冲写入。"],
+            diagram("finding","解释直接路径省去了哪次写入。",["写入次数","入口直接把任务入队，省去中转进程的缓冲写入。","入队后的任务等待读取"],
                     {"compare":"归结"},takes=["relay.write","direct.keep"])],
           "diamonds":[{"id":"compare","pattern":"对比归结","axis":"写入次数",
                        "members":["relay","direct","finding"],"edges":[
                         edge("relay","finding","回应","write","省去中转进程的缓冲写入"),
                         edge("direct","finding","回应","keep","入口直接把任务入队")]}]}
     paragraph=[
-        {**meta("s1","提出直接入队。",{"explain":"总起"},{"where":("具体写到哪里？",["任务"])}),
+        {**meta("s1","指出由入口递交任务。",{"explain":"总起"},{"where":("具体写到哪里？",["任务"])}),
          **clause("入口","递交","任务")},
         {**meta("s2","举例说明任务写入动作。",{"explain":"例证"},
-                 {"why":("因此改变了哪个写入量？",["任务"])},["s1.where"]),
-         **clause("入口","记录","任务",mode="举例")},
+                 {"why":("这样每项任务要写入几次？",["任务"])},["s1.where"]),
+         "mode":"举例","text":"入口把任务直接写入执行端的任务队列。"},
         {**meta("s3","说明省去中转的直接结果。",{"explain":"归纳"},takes=["s2.why"]),
-         "grammar":"条件","mode":"讲道理", "tokens":[{"n":N["入口"]},"直接",{"v":V["写入"]},{"n":N["任务队列"]},"时，",
-                           {"n":N["任务"]},{"v":V["降低"]},{"n":N["写入次数"]},"。"]},
+         "mode":"讲道理","text":"每秒输入50项短任务时，省去中转进程的缓冲写入使每项任务的写入次数从两次减到一次。"},
     ]
     p2={**meta("p2","展开任务写入阶段。",{graph_id:{"role":"分","label":"写入阶段"}},takes=["p1.write"]),
         "title":"写入阶段","headings":["任务直接入队"],"speech":"入口直接把任务写入执行端的队列。",
-        "components":[{**meta("c1","从原则、例证到结论。",{}),"ui":{"kind":"正文","labels":["入口将任务写到执行端的队列"]},
+        "components":[{**meta("c1","说明直接入队如何减少每项任务的写入次数。",{}),"ui":{"kind":"正文","labels":["入口将任务写到执行端的队列"]},
                        "clauses":paragraph,"diamonds":[{"id":"explain","pattern":"总起例证归纳",
-                        "members":["s1","s2","s3"],"edges":[edge("s1","s2","例证","where","入口记录任务"),
-                                                           edge("s2","s3","归纳","why","降低写入次数")]}]}],"diamonds":[]}
-    p3={**meta("p3","展开执行端如何取任务。",{graph_id:{"role":"分","label":"读取阶段"}},takes=["p1.read"]),
-        "title":"读取阶段","headings":["执行端读取任务队列"],"speech":"执行端仍然从同一个任务队列取记录。",
-        "components":[diagram("c1",["执行端从任务队列取出记录"])],"diamonds":[]}
+                        "members":["s1","s2","s3"],"edges":[edge("s1","s2","例证","where","写入执行端的任务队列"),
+                                                           edge("s2","s3","归纳","why","写入次数从两次减到一次")]}]}],"diamonds":[]}
+    p3={**meta("p3","说明两条路径下执行端都从同一队列读取任务。",{graph_id:{"role":"分","label":"读取阶段"}},takes=["p1.read"]),
+        "title":"读取阶段","headings":["执行端读取任务队列"],"speech":"执行端仍然从同一个任务队列读取任务。",
+        "components":[diagram("c1","说明执行端从任务队列读取任务。",["两种路径下执行端都从同一个任务队列读取任务"])],"diamonds":[]}
     result["deck"]={"pages":[root,p2,p3],"diamonds":[{"id":graph_id,"pattern":"总分","members":["p1","p2","p3"],
              "edges":[edge("p1","p2","展开","write","任务直接入队"),edge("p1","p3","展开","read","执行端读取任务队列")]}]}
+    result["requireInputs"]=True
+    result["deck"]["contextInput"]={"question":"从写入到读取，直接入队改变了任务交接的哪个环节，保留了哪个环节？","entries":{
+        "p1":{"answer":"省去中转进程的缓冲写入","reason":"总览说明写入路径的变化，并引出读取环节。"}}}
+    root["contextInput"]={"question":"两条入队路径各写几次？","entries":{
+        "relay":{"answer":"每项任务写入两次","reason":"给出中转路径的基准。"},
+        "direct":{"answer":"每项任务写入一次","reason":"给出直接入队的计数。"}}}
+    p2["contextInput"]={"question":"入口怎样把任务交给执行端？","entries":{
+        "c1":{"answer":"入口将任务写到执行端的队列","reason":"指出写入方和目的地。"}}}
+    p2["components"][0]["contextInput"]={"question":"谁负责递交任务？","entries":{
+        "s1":{"answer":"入口递交任务","reason":"指出递交任务的主体。"}}}
+    p3["contextInput"]={"question":"执行端从哪里读取任务？","entries":{
+        "c1":{"answer":"执行端都从同一个任务队列读取任务","reason":"指出读取方及其读取的队列。"}}}
     return result
 
 def pdf_bytes():

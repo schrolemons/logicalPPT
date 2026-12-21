@@ -36,6 +36,7 @@ class Outline(unittest.TestCase):
         plan=sample("demo.pdf")
         page=plan["deck"]["pages"][1]
         comps=page["components"];fid="fig";first=comps[0];second=deepcopy(first);second["id"]="caption";second["ui"]["labels"]=["另一项读数"];comps.append(second)
+        page["contextInput"]["entries"]["caption"]={"answer":"另一项读数","reason":"给出第二个区域的读数。"}
         png=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+tmX8AAAAASUVORK5CYII=")
         plan["lexicon"]["figures"][fid]={"file":"test.png","locator":"图1","sha256":hashlib.sha256(png).hexdigest(),"purpose":"对照","parts":{"r":{"label":"读数","box":[0,0,1,1]}}}
         usage={"figure":fid,"bindings":[{"component":c["id"],"part":"r","quote":c["ui"]["labels"][0]} for c in [first,second]]}

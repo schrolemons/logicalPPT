@@ -77,6 +77,43 @@ def spans(tokens,lexicon):
 def surface(clause,lexicon):
     return clause["text"] if isinstance(clause.get("text"),str) else "".join(s["text"] for s in spans(clause.get("tokens"),lexicon))
 
+def fluency_checks(page, lexicon, number):
+    """Only give the reviewer wording the audience sees or hears."""
+    from discourse_units import source_units
+    pid=page["id"]
+    shared={"number":number,"title":page["title"],"headings":page["headings"]}
+    for comp in page["components"]:
+        ui=comp["ui"]
+        clauses=comp["clauses"]
+        lines=[surface(c,lexicon) for c in clauses]
+        for i,clause in enumerate(clauses):
+            yield {**shared,"id":f"fluency.{pid}.{comp['id']}.{clause['id']}",
+                   "kind":"屏显流畅度","form":ui["kind"],"labels":ui["labels"],
+                   "text":lines[i],"before":lines[i-1] if i else "",
+                   "after":lines[i+1] if i+1<len(lines) else ""}
+    speech=page.get("speech")
+    if not isinstance(speech,str):
+        return
+    speech=re.split(r"(?m)^[ \t]*\[(?:Sources|来源|补充备查)\][ \t]*\r?$",speech,1)[0]
+    lines=[speech[a:b].strip() for a,b,_ in source_units(speech)]
+    for i,line in enumerate(lines):
+        yield {**shared,"id":f"spoken.{pid}.{i+1}","kind":"讲稿流畅度","text":line,
+               "before":lines[i-1] if i else "","after":lines[i+1] if i+1<len(lines) else ""}
+
+
+# A link is a review target, never a new screen sentence or a claim of causation.
+CONNECTOR=r"(?:因此|因而|所以|于是|从而|进而|导致|意味着|由此可见|可见|推出|使得|说明了|表明|⇒|→)"
+LINK=re.compile(r"(?:，|(?<!\d),|,(?!\d{3}(?:\D|$)))\s*"+CONNECTOR+"?|"+CONNECTOR)
+
+def internal_links(identifier, line, evidence, **context):
+    """Keep the whole sentence available even for conditional or elliptical clauses."""
+    cuts=[m.start() for m in LINK.finditer(line) if line[:m.start()].strip() and line[m.end():].strip(" 。！？")]
+    for index,start in enumerate(cuts):
+        stop=cuts[index+1] if index+1<len(cuts) else len(line)
+        yield {"id":f"link.{identifier}.{index+1}","kind":"句内关系","text":line,
+               "prefix":line[:start],"focus":line[start:stop],"evidence":evidence,**context}
+
+
 class Check:
     def __init__(self,plan,base):
         self.plan=record(plan)
@@ -167,7 +204,7 @@ class Check:
         row=record(value)
         self.require(name(row.get("id")),where,"每个元需要编号。")
         self.fields(row,("goal",),where)
-        refs=self.refs(row.get("evidence"),where+".evidence")
+        self.refs(row.get("evidence"),where+".evidence")
         positions=record(row.get("position"))
         self.require(isinstance(row.get("position"),dict)
                      and all(name(k) and (text(v) or (isinstance(v,dict) and text(v.get("role"))))
@@ -186,10 +223,7 @@ class Check:
         self.require(not echo_goal(row.get("goal"),[record(v).get("need") for v in opens.values()]),where+".goal","目标须写本项要建立的判断，承接点写仍待解决的问题。")
         if level=="clause":
             self.require(bool(positions),where+".position","独立分句也填写 self 的逻辑位置。")
-            screen=self.clause(row,where)
-            self.tasks.append({"id":where,"kind":"分句","goal":row.get("goal"),"text":screen,"mode":row.get("mode"),
-                               "tokens":list(spans(row.get("tokens"),self.lexicon)),"evidence":refs})
-            return screen
+            return self.clause(row,where)
         child_key,next_level=("components","component") if level=="page" else ("clauses","clause")
         children=self.group(row,child_key,next_level,"page" if level=="page" else "paragraph",where)
         if level=="page":
@@ -200,9 +234,15 @@ class Check:
             headers=items(row.get("headings"))
             self.require(isinstance(row.get("headings"),list) and all(text(x) for x in headers),where+".headings","大小标题须为屏显文字。")
             screen=" ".join(s for s in [row.get("title"),*headers,*children] if text(s))
-            emphasis=row.get("emphasis",[])
-            self.require(isinstance(emphasis,list) and all(text(x) and x in screen for x in emphasis),
-                         where+".emphasis","加粗标红的短语应出现在本页屏显。")
+            marked=set()
+            for key,color in (("emphasis","红"),("blueEmphasis","蓝")):
+                phrases=row.get(key,[])
+                if self.require(isinstance(phrases,list) and all(text(x) and x in screen for x in phrases),
+                                where+"."+key,f"加粗标{color}的短语应出现在本页屏显。"):
+                    fields={phrase.strip() for phrase in phrases}
+                    self.require(not marked.intersection(fields),where+"."+key,
+                                 "同一短语不能同时标红和标蓝，请用更完整的屏显短语区分。")
+                    marked.update(fields)
             # Only audience-visible material, without goals, notes or review answers.
             visible={"title":row.get("title"),"headings":headers,"components":children,
                      "tables":[table for c in items(row.get("components")) for table in items(record(c).get("tables"))]}
@@ -241,12 +281,42 @@ class Check:
                 a=nodes.get(record(e).get("from"),{}); b=nodes.get(record(e).get("to"),{})
                 q=record(record(a.get("opens")).get(record(e).get("point"))).get("need")
                 if q:self.require(not echo_goal(b.get("goal"),[q]),where+"."+str(b.get("id"))+".goal","下游目标重复了上游的承接问题。")
+        # Every goal receives a verdict, including roots, singletons and independent peers.
+        question=record(container.get("contextInput")).get("question")
+        previous=""
+        for nid,node in nodes.items():
+            loc=f"{where}.{nid}"
+            refs=[k for k in items(node.get("evidence")) if name(k) and k in self.sources]
+            task={"id":"purpose."+loc,"kind":"成员目的","level":level,"text":screens[nid],
+                  "goal":node.get("goal"),"parentGoal":container.get("goal"),"question":question,
+                  "position":node.get("position"),"opens":node.get("opens"),"takes":node.get("takes"),
+                  "evidence":refs}
+            if level=="clause":
+                task.update(id=loc,kind="分句",mode=node.get("mode"),tokens=list(spans(node.get("tokens"),self.lexicon)),
+                            labels=record(container.get("ui")).get("labels",[]),before=previous)
+                self.tasks.extend(internal_links(loc,screens[nid],refs,goal=node.get("goal"),labels=task["labels"],before=previous))
+                previous=screens[nid]
+            elif level=="component":
+                task.update(title=container.get("title"),headings=container.get("headings",[]),tables=node.get("tables",[]))
+            else:
+                task.update(pageType=node.get("pageType","body"))
+            self.tasks.append(task)
         self.diamonds(container,scope,nodes,screens,where)
         return list(screens.values())
 
+    def branch_review(self,group,spec,owner):
+        """Source scope can include evidence for branches absent from the displayed subset."""
+        loc="coverage."+group["id"]
+        refs=self.refs(spec["coverageEvidence"],loc) if "coverageEvidence" in spec else []
+        parent=[k for k in items(owner.get("evidence")) if name(k) and k in self.sources]
+        scope=list(dict.fromkeys(refs+parent+[k for k in group["evidence"] if name(k) and k in self.sources]))
+        materials=record(self.plan.get("materials"))
+        self.tasks.append({**group,"id":loc,"kind":"分支覆盖","evidence":scope,
+                           "requirements":items(materials.get("requirements")),
+                           "headings":items(materials.get("bold_headings"))})
+
     def diamonds(self,container,scope,nodes,screens,where):
         participation={n:set() for n in nodes}
-        connected=set()
         answers=set()
         issued=set()
         seen=set()
@@ -311,15 +381,20 @@ class Check:
             pure_peers=pattern=="并列" and diamond.get("edges")==[]
             if pure_peers:
                 expected=set()
-                connected.update((members[0],m) for m in members[1:])
             if pattern in ("对比","对比归结","并列"):
                 axis=diamond.get("axis")
                 self.require(text(axis) and (all(axis in screens[n] for n in members) or (pure_peers and axis in [container.get("title"),*items(container.get("headings")),*items(record(container.get("ui")).get("labels"))])),loc,
                              "各成员应显示相同的比较或分类维度。")
-            self.tasks.append({"id":loc,"kind":"菱形范式","scope":scope,"pattern":pattern,"axis":diamond.get("axis"),
-                               "members":[{"role":role,"screen":screens[nid]} for role,nid in zip(roles,members)],
-                               "evidence":list(dict.fromkeys(
-                                  x for n in members for x in items(nodes[n].get("evidence")) if name(x) and x in self.sources))})
+            group={"id":loc,"kind":"菱形范式","scope":scope,"pattern":pattern,"axis":diamond.get("axis"),
+                   "question":record(container.get("contextInput")).get("question"),
+                   "parentGoal":container.get("goal"),"screenHeadings":container.get("headings",[]),
+                   "members":[{"id":nid,"role":role,"goal":nodes[nid].get("goal"),"screen":screens[nid]}
+                              for role,nid in zip(roles,members)],
+                   "evidence":list(dict.fromkeys(x for n in members for x in items(nodes[n].get("evidence"))
+                                                  if name(x) and x in self.sources))}
+            self.tasks.append(group)
+            if pattern in ("并列","总分","分总","总分总","对比","对比归结"):
+                self.branch_review(group,diamond,container)
             actual=set()
             raw_edges=diamond.get("edges")
             self.require(isinstance(raw_edges,list),loc+".edges","填写本范式的单向边。")
@@ -333,7 +408,6 @@ class Check:
                 self.require(entry not in actual and (a,b) not in used,loc,f"重复边 {a} → {b}。")
                 actual.add(entry);used.add((a,b))
                 if entry in expected:
-                    connected.add((a,b))
                     key=edge.get("point")
                     if self.edge(nodes,screens,edge,a,b,kind,loc,key,prefix_ids(nodes,paths,a)):
                         answers.add((b,f"{a}.{key}"));issued.add((a,key))
@@ -341,24 +415,19 @@ class Check:
                 self.require(False,loc,"缺边 " + "、".join(f"{a} → {b}（{k}）" for a,b,k in sorted(missing))+"。")
             if extra:=actual-expected:
                 self.require(False,loc,"多余或反向边 " + "、".join(f"{a} → {b}（{k}）" for a,b,k in sorted(extra))+"。")
-        if container.get("contextInput") is not None or self.plan.get("requireInputs"):
-            from scope_inputs import checked_inputs
-            try:
-                entries=checked_inputs(screens,paths,container.get("contextInput"),where)
-                for e in entries:
-                    self.tasks.append({"id":f"{where}.{e['id']}","kind":"上位问题入边",
-                        "open":e["hook"],"reason":e["reason"],"answer":e["answerQuote"],
-                        "target":screens[e["to"]],"evidence":[]})
-            except ValueError as exc:
-                self.require(False,where,str(exc))
-        elif nodes:
-            reached={next(iter(nodes))}
-            for _ in nodes:
-                for a,b in connected:
-                    if a in reached or b in reached:
-                        reached.update((a,b))
-            for orphan in nodes.keys()-reached:
-                self.require(False,f"{where}.{orphan}","节点未连接到本层论证。")
+        # Undirected connectivity cannot establish that each member answers a question.
+        from scope_inputs import checked_inputs
+        try:
+            entries=checked_inputs(screens,paths,container.get("contextInput"),where)
+            for e in entries:
+                target=nodes[e["to"]]
+                self.tasks.append({"id":f"{where}.{e['id']}","kind":"上位问题入边",
+                    "open":e["hook"],"reason":e["reason"],"answer":e["answerQuote"],
+                    "target":screens[e["to"]],"goal":target.get("goal"),"parentGoal":container.get("goal"),
+                    "screenHeadings":container.get("headings",[]),
+                    "evidence":items(target.get("evidence"))})
+        except ValueError as exc:
+            self.require(False,where,str(exc))
         for nid,node in nodes.items():
             loc=f"{where}.{nid}"
             positions=record(node.get("position"))
@@ -396,6 +465,18 @@ class Check:
                            "evidence":[i for i in dict.fromkeys(x for n in (a,b) for x in items(nodes[n].get("evidence")) if name(x)) if i in self.sources]})
         return True
 
+    def wording_checks(self,page,number):
+        refs=list(dict.fromkeys(page["evidence"]+[k for c in page["components"] for k in c["evidence"]]))
+        for t in fluency_checks(page,self.lexicon,number):
+            if t["kind"]=="讲稿流畅度":
+                self.tasks.extend(internal_links(t["id"],t["text"],refs,before=t["before"],title=page["title"]))
+            self.tasks.append(t)
+        for i,line in enumerate([page["title"],*page["headings"]]):
+            self.tasks.extend(internal_links(f"heading.{page['id']}.{i}",line,refs,goal=page["goal"]))
+        for c in page["components"]:
+            for i,line in enumerate(c["ui"]["labels"]):
+                self.tasks.extend(internal_links(f"label.{page['id']}.{c['id']}.{i}",line,c["evidence"],goal=c["goal"]))
+
     def run(self,stage="content"):
         self.source_check()
         self.answers()
@@ -408,5 +489,9 @@ class Check:
             for msg in full_issues(self.plan):self.require(False,"deck.pages",msg)
             self.group(record(self.plan.get("deck")),"pages","page","deck","deck")
             if not self.issues:
+                for number,page in enumerate(self.plan["deck"]["pages"],1):
+                    self.wording_checks(page,number)
                 self.tasks.extend(self.readbacks)
+                ids=[t["id"] for t in self.tasks]
+                self.require(len(ids)==len(set(ids)),"deck","复核编号冲突，请区分节点、并列组和菱形编号。")
         return {"ok":not self.issues,"errors":self.issues}

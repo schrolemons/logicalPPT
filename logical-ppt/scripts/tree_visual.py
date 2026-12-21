@@ -25,8 +25,10 @@ def matrix(comp, where, check):
         screens.append(" ".join([m["label"],*(str(vals.get(c,"")) for c in columns if isinstance(c,str))]))
         if "figure" in m:
             figures.append(m["figure"])
-    check.tasks.append({"id":where,"kind":"并列成员","axis":axis,"columns":columns,
-                        "members":screens,"evidence":items(comp.get("evidence"))})
+    group={"id":where,"kind":"并列成员","axis":axis,"columns":columns,"parentGoal":comp.get("goal"),
+           "members":screens,"evidence":items(comp.get("evidence"))}
+    check.tasks.append(group)
+    check.branch_review(group,parallel,comp)
     return [x for x in [axis,*columns,*screens] if text(x)], figures
 
 def rect_ok(box):
@@ -101,5 +103,6 @@ def pictures(page, where, check):
                 check.require(bool(rows),f"{pos}.{pid}","图中这部分缺少相邻的屏显文字说明。")
             if filename:
                 check.tasks.append({"id":pos+".visual","kind":"图文对应","parts":parts,"explanations":matched,
+                                    "pageGoal":page.get("goal"),"componentGoal":comp.get("goal"),
                                     "locator":fig.get("locator"),"_image":filename,"_sha256":fig.get("sha256"),
                                     "evidence":items(comp.get("evidence"))})
